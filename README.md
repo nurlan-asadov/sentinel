@@ -59,7 +59,13 @@ Score is the sum of the strongest indicator in each family, capped at 100. Famil
 
 Evidence items distinguish observed, inferred and external origins; missing process fields have explicit gaps. Publisher means Authenticode signer after inspection, not a generic version-resource company name. There is no signature-based expected-publisher baseline.
 
-## Tests and building the executable
+## Automated Windows executable releases
+
+Each successful push to the private repository's `main` branch runs the locked test suite on a GitHub-hosted Windows runner, builds the single-file Windows GUI executable, starts it for a five-second diagnostic session, and checks that it creates its local database and shuts down cleanly. Only then does the workflow publish a commit-specific prerelease containing `Sentinel.exe`. Download the latest successful prerelease from [GitHub Releases](https://github.com/nurlan-asadov/Sentinel/releases). No Python, dependency installation, PowerShell launch command, or source ZIP is required on the target PC.
+
+The release uses one-file PyInstaller packaging so Qt, its Windows platform plugin, and Python dependencies are inside the executable. This avoids a separate runtime folder; the first startup can take longer while the one-file bundle extracts. Releases are unsigned unless a signing certificate is configured separately. The workflow does not publish if tests or packaged startup/shutdown checks fail.
+
+## Local developer tests and optional build
 
 ```powershell
 .\Install.ps1 -Build -NoLaunch

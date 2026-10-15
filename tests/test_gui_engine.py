@@ -170,7 +170,10 @@ def test_gui_all_pages_and_background_export(tmp_path):
     app.setStyleSheet(STYLE)
     window = Window(Config(), tmp_path, start_engine=False)
     assert {action.text() for action in window.tray_icon.contextMenu().actions()} >= {
-        'Open Sentinel', 'Refresh now', 'Review security alerts', 'Exit Sentinel'}
+        'Open Sentinel', 'Monitoring Status: Starting', 'Recent Security Alerts',
+        'Refresh now', 'Pause Monitoring', 'Resume Monitoring',
+        'Notification Settings', 'Exit Sentinel'}
+    assert window.tray_alert_menu.actions()[0].text() == 'No open security alerts'
     window.show()
     window.receive({'time': time.time(), 'processes': [], 'connections': [], 'gaps': ['Synthetic UI check only'], 'dns': []})
     prior_state=window.state
