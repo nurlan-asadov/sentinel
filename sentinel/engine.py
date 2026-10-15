@@ -29,15 +29,50 @@ class Engine:
         self.thread = None
         self.sysmon_thread = None
         self.metadata_thread = None
+        self.lifecycle_lock = threading.Lock()
+        self.started = False
+        self.worker_restarts = {"collector": 0, "process-metadata": 0, "sysmon": 0}
+        self.worker_retry_after = {}
 
     def start(self):
-        self.thread = threading.Thread(target=self.run, name="collector", daemon=True)
-        self.thread.start()
-        self.metadata_thread = threading.Thread(target=self.metadata_loop, name="process-metadata", daemon=True)
-        self.metadata_thread.start()
+        with self.lifecycle_lock:
+            self.started = True
+        return self.ensure_workers(initial=True)
+
+    def ensure_workers(self, initial=False):
+        """Start missing workers; unexpected exits retry with bounded exponential backoff."""
+        targets = [("collector", self.run)]
         if self.config.sysmon_enabled:
-            self.sysmon_thread = threading.Thread(target=self.sysmon_loop, name="sysmon", daemon=True)
-            self.sysmon_thread.start()
+            targets.append(("sysmon", self.sysmon_loop))
+        targets.append(("process-metadata", self.metadata_loop))
+        restarted = []
+        now = time.monotonic()
+        with self.lifecycle_lock:
+            if not self.started or self.stop_event.is_set():
+                return restarted
+            for name, target in targets:
+                thread = getattr(self, self._thread_attribute(name))
+                if thread and thread.is_alive():
+                    continue
+                if thread and not initial:
+                    retry_at = self.worker_retry_after.get(name, 0)
+                    if now < retry_at:
+                        continue
+                    attempt = self.worker_restarts[name] + 1
+                    self.worker_restarts[name] = attempt
+                    delay = min(60, 2 ** min(attempt - 1, 6))
+                    self.worker_retry_after[name] = now + delay
+                    log.warning("worker_restarting", extra={"worker": name, "attempt": attempt, "retry_delay_s": delay})
+                    restarted.append(name)
+                thread = threading.Thread(target=target, name=name, daemon=True)
+                setattr(self, self._thread_attribute(name), thread)
+                thread.start()
+        return restarted
+
+    @staticmethod
+    def _thread_attribute(name):
+        return {"collector": "thread", "sysmon": "sysmon_thread",
+                "process-metadata": "metadata_thread"}[name]
 
     def stop(self):
         self.stop_event.set()

@@ -482,7 +482,17 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
 
 
     def update_freshness(self):
-        if not self.last_snapshot or self.closing or self.collection_error:return
+        if self.closing:return
+        restarted=self.engine.ensure_workers()
+        if restarted:
+            names=', '.join(restarted)
+            self.health.setText('Restarted stopped worker: '+names+'. Waiting for telemetry.')
+            self.stats[3].update_value('Restarting',names)
+            self.live_status.setText('Restarting monitoring worker')
+            self.nav.health_label.setText('Restarting monitoring worker')
+            if self.tray_available:self.tray_icon.setToolTip('Sentinel - restarted worker; waiting for a fresh snapshot')
+            self.notice('Monitoring restarted a stopped worker: '+names+'.','info')
+        if not self.last_snapshot or self.collection_error:return
         age=max(0,int(time.time()-self.last_snapshot));stale=age>max(15,self.config.poll_seconds*3)
         title='Delayed' if stale else 'Active'
         self.stats[3].update_value(title,f'Latest snapshot {age}s ago')

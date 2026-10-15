@@ -48,6 +48,27 @@ def test_manual_refresh_wakes_collector_without_waiting_for_poll(tmp_path):
     assert not engine.thread.is_alive()
 
 
+def test_stopped_worker_is_restarted_with_bounded_backoff(tmp_path):
+    engine=Engine(Config(),tmp_path,lambda _state:None)
+    engine.run=lambda:None
+    try:
+        assert engine.start()==[]
+        engine.thread.join(timeout=2)
+        assert not engine.thread.is_alive()
+        assert engine.ensure_workers()==['collector']
+        engine.thread.join(timeout=2)
+        assert engine.worker_restarts['collector']==1
+        assert engine.ensure_workers()==[]  # First retry is delayed by one second.
+        time.sleep(1.05)
+        assert engine.ensure_workers()==['collector']
+        engine.thread.join(timeout=2)
+        assert engine.worker_restarts['collector']==2
+    finally:
+        engine.stop()
+        for worker in (engine.thread,engine.sysmon_thread,engine.metadata_thread):
+            if worker:worker.join(timeout=2)
+
+
 def test_process_hash_and_signature_are_applied_by_background_worker(tmp_path,monkeypatch):
     import sentinel.engine as engine_module
     import sentinel.windows as windows_module
