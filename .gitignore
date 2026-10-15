@@ -1,0 +1,58 @@
+# Python bytecode and test/tool caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+
+# Virtual environments and packaging output
+.venv/
+venv/
+env/
+ENV/
+.tox/
+pip-wheel-metadata/
+build/
+dist/
+*.egg-info/
+
+# Packaged Windows binaries and generated archives
+*.exe
+*.dll
+*.pyd
+*.zip
+
+# Local data, logs, and configuration
+data/
+logs/
+*.log
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+config.json
+config.local.*
+
+# Credentials and private keys
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials/
+
+# Local editor and OS files
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
