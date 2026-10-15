@@ -43,16 +43,30 @@ class Store:
 
     def alert(self, p, result, now):
         if result["score"] < 20:
-            return
+            return None
         row = self.db.execute("SELECT expires FROM suppression WHERE process_key=?", (p.key,)).fetchone()
         if row and row[0] > now:
-            return
+            return None
         from dataclasses import asdict
         uid = fingerprint(p.key, result)
+        previous = self.db.execute("SELECT score,level FROM alerts WHERE id=?", (uid,)).fetchone()
         payload = json.dumps({"process": asdict(p), **result})
         self.db.execute("""INSERT INTO alerts VALUES(?,?,?,?,?,?,?,?)
             ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen,score=excluded.score,level=excluded.level,payload=excluded.payload""",
             (uid, now, now, p.key, result["score"], result["level"], "open", payload))
+        created = previous is None
+        rank = {"Informational": 0, "Low": 1, "Medium": 2, "High": 3, "Critical": 4}
+        escalated = bool(previous and rank.get(result["level"], 0) > rank.get(previous["level"], 0))
+        if created or escalated:
+            self.event("alert_created" if created else "alert_escalated",
+                       {"id": uid, "score": result["score"], "level": result["level"],
+                        "process": p.name, "pid": p.pid, "reason": result.get("indicators", [])},
+                       p.key, now)
+            return {"id": uid, "created": created, "escalated": escalated,
+                    "level": result["level"], "score": result["score"],
+                    "process": p.name, "pid": p.pid,
+                    "reason": result.get("indicators", [])}
+        return None
 
     def set_status(self, uid, status):
         if status not in {"open", "acknowledged", "false_positive"}:
@@ -111,3 +125,4 @@ class Store:
         self.db.execute("DELETE FROM suppression WHERE expires<?", (time.time(),))
         self.db.commit()
         self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+

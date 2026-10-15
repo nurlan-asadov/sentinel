@@ -20,6 +20,8 @@ def main():
     from PySide6.QtNetwork import QLocalServer, QLocalSocket
     import hashlib
     app = QApplication(sys.argv)
+    # Windows can hide the last visible window in the notification area.
+    app.setQuitOnLastWindowClosed(False)
     # One monitor per data directory prevents duplicated flow observations.
     name = "sentinel-"+hashlib.sha256(str(directory).casefold().encode()).hexdigest()[:24]
     sock = QLocalSocket(); sock.connectToServer(name)
@@ -46,7 +48,7 @@ def main():
     window.show()
     if args.diagnostic_seconds:
         from PySide6.QtCore import QTimer
-        QTimer.singleShot(args.diagnostic_seconds*1000, window.close)
+        QTimer.singleShot(args.diagnostic_seconds*1000, window.exit_application)
     result = app.exec()
     server.close()
     return result
@@ -54,3 +56,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

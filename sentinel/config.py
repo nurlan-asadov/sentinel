@@ -26,6 +26,9 @@ class Config:
     ai_enabled: bool = False
     ai_endpoint: str = ""
     ai_model: str = ""
+    minimize_to_tray: bool = True
+    close_to_tray: bool = False
+    native_notifications: bool = True
 
     def validate(self):
         bounds = {"poll_seconds": (1, 300), "window_seconds": (60, 86400),
@@ -38,7 +41,8 @@ class Config:
                 raise ValueError(f"Invalid {key}: expected {low}..{high}")
             if key != "max_interval_cv" and not isinstance(v, int):
                 raise ValueError(f"{key} must be an integer")
-        for key in ("sysmon_enabled", "external_enabled", "vt_enabled", "abuse_enabled", "ai_enabled"):
+        for key in ("sysmon_enabled", "external_enabled", "vt_enabled", "abuse_enabled", "ai_enabled",
+                    "minimize_to_tray", "close_to_tray", "native_notifications"):
             if not isinstance(getattr(self, key), bool):
                 raise ValueError(f"{key} must be true/false")
         for key in ("ai_endpoint", "ai_model"):
@@ -58,3 +62,4 @@ class Config:
         temp = path.with_suffix(".tmp")
         temp.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
         temp.replace(path)
+

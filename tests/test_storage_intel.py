@@ -42,6 +42,20 @@ def test_alert_dedup_ack_and_suppression(db):
     assert not db.rows('alerts')
 
 
+def test_alert_notifications_are_created_once_and_only_on_severity_escalation(db):
+    p = Process(42, 1, 'review.exe')
+    low = score([Indicator('provenance', 'provenance', 20, 'Initial evidence', 'local')])
+    high = score([Indicator('provenance', 'provenance', 20, 'Initial evidence', 'local'),
+                  Indicator('ancestry', 'ancestry', 25, 'Additional evidence', 'local')])
+    first = db.alert(p, low, 10)
+    assert first and first['created'] and first['level'] == 'Low'
+    assert db.alert(p, low, 11) is None
+    escalated = db.alert(p, high, 12)
+    assert escalated and escalated['escalated'] and escalated['level'] == 'Medium'
+    assert db.alert(p, high, 13) is None
+    assert [row['kind'] for row in db.rows('events')] == ['alert_escalated', 'alert_created']
+
+
 def test_offline_and_private_never_send(db, tmp_path):
     def fail(*args):
         pytest.fail('Network must not be called')
@@ -96,3 +110,4 @@ def test_corrupt_db_preserved(tmp_path):
     with pytest.raises(RuntimeError):
         Store(path)
     assert path.read_bytes() == b'not a database'
+

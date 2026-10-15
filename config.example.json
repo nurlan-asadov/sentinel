@@ -13,5 +13,9 @@
   "abuse_enabled": false,
   "ai_enabled": false,
   "ai_endpoint": "",
-  "ai_model": ""
+  "ai_model": "",
+  "minimize_to_tray": true,
+  "close_to_tray": false,
+  "native_notifications": true
 }
+

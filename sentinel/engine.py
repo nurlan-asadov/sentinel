@@ -240,6 +240,7 @@ class Engine:
                     detector.expire(now)
                     ranked = []
                     connection_risks = {}
+                    notifications = []
                     for p in processes:
                         reps = []
                         for ip in detector.destinations.get(p.key, {}):
@@ -249,7 +250,9 @@ class Engine:
                                 if cached:
                                     reps.append(cached)
                         result = detector.analyze(p, now, reps)
-                        db.alert(p, result, now)
+                        alert_change = db.alert(p, result, now)
+                        if alert_change and alert_change["level"] in {"High", "Critical"}:
+                            notifications.append(alert_change)
                         ranked.append({"process": asdict(p), "process_key": p.key, **result})
                     for c in connections:
                         indicators = []
@@ -273,7 +276,9 @@ class Engine:
                         "connections": [{**asdict(c), "first_observed": current[c.key],
                                           "observed_duration_s": max(0, now-current[c.key]),
                                           "connection_risk": connection_risks[c.key]} for c in connections],
-                        "gaps": gaps+[sysmon_health], "dns": dns})
+                        "gaps": gaps+[sysmon_health], "dns": dns,
+                        "notifications": notifications,
+                        "monitoring_status": "active"})
                 except Exception as exc:
                     log.error("collection_cycle_failed", extra={"error_type": type(exc).__name__})
                     self.publish({"error": "Collection cycle failed: "+type(exc).__name__})
@@ -284,3 +289,4 @@ class Engine:
         finally:
             if db:
                 db.close()
+

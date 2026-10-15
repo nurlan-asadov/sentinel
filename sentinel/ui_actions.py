@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 from PySide6.QtCore import QTimer, Qt
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from .intel import Reputation, get_secret, set_secret, request_json
 from .reports import report, export, redact_for_ai, ai_analyze
 from .storage import Store
@@ -126,7 +126,7 @@ class ActionsMixin:
         if not Path(path).suffix:
             selected_extension = next((ext for ext, description in formats.values() if description == chosen_filter), extension)
             path += "." + selected_extension
-        self.export_status.setText("Export running in the background…")
+        self.export_status.setText("Export running in the background.")
         def work():
             db = Store(self.directory / "sentinel.db")
             try:
@@ -177,13 +177,18 @@ class ActionsMixin:
         self.job(lambda: set_secret(provider, value), lambda _: self.notice("Credential Manager updated."))
 
     def closeEvent(self, event):
+        if (not self.closing and not self.exit_requested and self.config.close_to_tray
+                and self.tray_available):
+            self.hide()
+            event.ignore()
+            return
         if not self.closing:
             self.closing = True
             self.history_timer.stop()
             self.freshness_timer.stop()
             self.engine.stop()
             self.pool.shutdown(wait=False, cancel_futures=True)
-            self.statusBar().showMessage("Stopping workers and closing local database…")
+            self.statusBar().showMessage("Stopping workers and closing local database.")
         alive = any(t and t.is_alive() for t in (self.engine.thread, self.engine.sysmon_thread, self.engine.metadata_thread))
         if alive or self.pending:
             event.ignore()
@@ -191,3 +196,5 @@ class ActionsMixin:
             return
         self.db.close()
         event.accept()
+        QApplication.quit()
+

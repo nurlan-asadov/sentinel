@@ -4,12 +4,12 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
-from PySide6.QtCore import QObject, Qt, Signal, QTimer, QDateTime
+from PySide6.QtCore import QObject, Qt, Signal, QTimer, QDateTime, QEvent
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDateTimeEdit,
     QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QMainWindow,
-    QScrollArea, QSpinBox, QSplitter, QStackedWidget, QTabWidget, QTextEdit,
-    QVBoxLayout, QWidget)
+    QMenu, QScrollArea, QSpinBox, QSplitter, QStackedWidget,
+    QSystemTrayIcon, QTabWidget, QTextEdit, QVBoxLayout, QWidget, QStyle)
 from .config import Config
 from .engine import Engine
 from .storage import Store
@@ -55,7 +55,7 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
     def __init__(self,config,directory,start_engine=True):
         super().__init__()
         self.config,self.directory=config,directory
-        self.setWindowTitle('Sentinel · Endpoint Investigation');self.resize(1500,940);self.setMinimumSize(1000,680)
+        self.setWindowTitle('Sentinel � Endpoint Investigation');self.resize(1500,940);self.setMinimumSize(1000,680)
         self.db=Store(directory/'sentinel.db');self.bridge=Bridge()
         self.bridge.snapshot.connect(self.receive);self.bridge.completed.connect(self.job_done)
         self.pool=ThreadPoolExecutor(max_workers=2,thread_name_prefix='investigate')
@@ -93,19 +93,51 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         self.inspector.processRequested.connect(lambda:self.related('processes'));self.inspector.networkRequested.connect(lambda:self.related('connections'));body.addWidget(self.splitter,1)
         self.inspector.analysisRequested.connect(self.investigate_context)
         self.inspector.ipRequested.connect(lambda:self.lookup_ip(self.result_record.get('remote_ip','')))
+        self.exit_requested=False;self.tray_available=QSystemTrayIcon.isSystemTrayAvailable()
         self.build_overview()
         for key in ('connections','dns','alerts'):self.build_table_page(key)
         self.build_analysis()
         self.build_reports();self.build_settings()
         self.statusBar().setSizeGripEnabled(False);self.task_status=label('0 background tasks','muted');self.statusBar().addPermanentWidget(self.task_status)
-        self.statusBar().showMessage('Local-first · Polling is best effort · No automatic external lookups')
+        self.statusBar().showMessage('Local-first � Polling is best effort � No automatic external lookups')
         self.nav.setCurrentRow(0)
         self.history_timer=QTimer(self);self.history_timer.timeout.connect(self.refresh_history);self.history_timer.start(7000)
         self.freshness_timer=QTimer(self);self.freshness_timer.timeout.connect(self.update_freshness);self.freshness_timer.start(1000)
+        self.setup_tray()
         for title,shortcut,callback in [('Find records',QKeySequence.Find,self.focus_search),('Refresh current view',QKeySequence.Refresh,self.refresh_active),('Close investigation panel',QKeySequence(Qt.Key_Escape),self.inspector.hide)]:
             action=QAction(title,self);action.setShortcut(shortcut);action.triggered.connect(callback);self.addAction(action)
         if start_engine:self.engine.start()
         QTimer.singleShot(0,self.refresh_history)
+
+    def setup_tray(self):
+        self.tray_icon=QSystemTrayIcon(self)
+        self.tray_icon.setIcon(QApplication.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon))
+        self.tray_icon.setToolTip('Sentinel - waiting for telemetry')
+        menu=QMenu(self)
+        open_action=menu.addAction('Open Sentinel');open_action.triggered.connect(self.restore_from_tray)
+        menu.addAction('Refresh now',self.refresh_active)
+        menu.addAction('Review security alerts',lambda:self.navigate('alerts'))
+        menu.addSeparator()
+        exit_action=menu.addAction('Exit Sentinel');exit_action.triggered.connect(self.exit_application)
+        self.tray_icon.setContextMenu(menu)
+        self.tray_icon.activated.connect(lambda reason:self.restore_from_tray()
+            if reason in (QSystemTrayIcon.ActivationReason.Trigger,QSystemTrayIcon.ActivationReason.DoubleClick) else None)
+        self.tray_icon.messageClicked.connect(lambda:self.navigate('alerts'))
+        if self.tray_available:self.tray_icon.show()
+        else:self.tray_icon.hide()
+
+    def restore_from_tray(self):
+        self.showNormal();self.raise_();self.activateWindow()
+
+    def exit_application(self):
+        self.exit_requested=True
+        self.close()
+
+    def changeEvent(self,event):
+        super().changeEvent(event)
+        if (event.type()==QEvent.Type.WindowStateChange and self.isMinimized()
+                and self.config.minimize_to_tray and self.tray_available and not self.closing):
+            self.hide()
 
     def table(self,key):
         columns,widths=TABLES[key];table=EvidenceTable(columns,widths)
@@ -116,7 +148,7 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
     def build_overview(self):
         page=QWidget();layout=QVBoxLayout(page);layout.setContentsMargins(0,0,0,0);layout.setSpacing(12)
         self.stats=[];cards=QGridLayout();cards.setSpacing(12)
-        for i,(title,note) in enumerate([('CONNECTIONS','Remote endpoints in the latest snapshot'),('RECENT DNS QUERIES','Last 15 minutes · observed only'),('ALERTS TO REVIEW','Open alerts from existing detection rules'),('MONITORING','Waiting for the first snapshot')]):
+        for i,(title,note) in enumerate([('CONNECTIONS','Remote endpoints in the latest snapshot'),('RECENT DNS QUERIES','Last 15 minutes � observed only'),('ALERTS TO REVIEW','Open alerts from existing detection rules'),('MONITORING','Waiting for the first snapshot')]):
             card=StatCard(title,note);self.stats.append(card);cards.addWidget(card,0,i)
         layout.addLayout(cards)
         row=QHBoxLayout();self.health=label('Waiting for monitoring data.','secondary',True);row.addWidget(self.health,1);row.addWidget(button('Monitoring details',self.show_collection_limits,quiet=True));layout.addLayout(row)
@@ -161,7 +193,7 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         activity.sort(key=lambda r:r.get('first_observed',r.get('time',0)),reverse=True)
         self.fill(self.tables['overview'],[([r['process']['name'],r['_connection_record']['remote_ip']+':'+str(r['_connection_record']['remote_port']),r['protocol'],self.stamp(r.get('first_observed',r['time']))],r) for r in activity[:3]])
         self.compact_overview('overview')
-        self.connections_stamp.setText(f"Collected {self.stamp(self.state['time'])} · {len(rows):,} sockets · Current snapshot, not full history")
+        self.connections_stamp.setText(f"Collected {self.stamp(self.state['time'])} � {len(rows):,} sockets � Current snapshot, not full history")
 
     def open_threat_analysis(self):
         row=self.selected(self.tables['alerts'])
@@ -237,19 +269,19 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
             self.selection_action(actions,'Copy record',key,lambda checked=False,t=table:self.copy_record(t))
             self.selection_action(actions,'View evidence',key,lambda checked=False,t=table,k=key:self.record_selected(k,self.selected(t)))
             if key=='processes':
-                self.selection_action(actions,'Open folder',key,lambda:self.open_folder(self.tables['processes']));self.selection_action(actions,'Defender scan…',key,self.scan_selected)
+                self.selection_action(actions,'Open folder',key,lambda:self.open_folder(self.tables['processes']));self.selection_action(actions,'Defender scan.',key,self.scan_selected)
             actions.addStretch()
         layout.addLayout(actions)
         if key=='connections':
             self.connections_stamp=label('Waiting for the first connection snapshot.','muted',True);layout.addWidget(self.connections_stamp)
             self.snapshot_status=label('Export All includes every collected socket, regardless of search, unless you explicitly choose filtered results.','muted',True);layout.addWidget(self.snapshot_status)
         elif key=='dns':
-            self.dns_stamp=label('Reading recorded DNS observations…','muted',True);layout.addWidget(self.dns_stamp)
+            self.dns_stamp=label('Reading recorded DNS observations.','muted',True);layout.addWidget(self.dns_stamp)
             self.dns_export_status=label('CSV / JSON export includes all retained DNS observations in the chosen time range.','muted',True);layout.addWidget(self.dns_export_status)
         if key=='intel':
             card=QFrame();card.setObjectName('card');r=QHBoxLayout(card);r.setContentsMargins(14,12,14,12)
             self.ip_input=QLineEdit();self.ip_input.setPlaceholderText('IP address for a deliberate reputation lookup');self.ip_input.setAccessibleName('IP address for manual lookup');r.addWidget(self.ip_input,1)
-            r.addWidget(button('Check IP…',lambda:self.lookup_ip(self.ip_input.text().strip()),primary=True));layout.addWidget(card);self.ip_input.returnPressed.connect(lambda:self.lookup_ip(self.ip_input.text().strip()))
+            r.addWidget(button('Check IP.',lambda:self.lookup_ip(self.ip_input.text().strip()),primary=True));layout.addWidget(card);self.ip_input.returnPressed.connect(lambda:self.lookup_ip(self.ip_input.text().strip()))
         title={'connections':'Current connections','processes':'Process identities','dns':'Recorded DNS queries','behavior':'Behavioral findings','intel':'Cached reputation results','alerts':'Security alerts','timeline':'Retained local events'}[key]
         layout.addWidget(TableSection(title,table),1)
         note={'connections':'Snapshot only. Polling may miss brief connections. Hostnames are observed DNS associations, not verified server identity.',
@@ -276,19 +308,19 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         row=QHBoxLayout();row.setSpacing(14);self.range_start=QDateTimeEdit();self.range_end=QDateTimeEdit()
         self.range_start.setDateTime(QDateTime.currentDateTime().addDays(-14));self.range_end.setDateTime(QDateTime.currentDateTime().addDays(1))
         for w in (self.range_start,self.range_end):w.setCalendarPopup(True);w.setDisplayFormat('yyyy-MM-dd HH:mm:ss');w.setMinimumWidth(0)
-        row.addWidget(field('From · local time',self.range_start),1);row.addWidget(field('To · local time',self.range_end),1)
+        row.addWidget(field('From � local time',self.range_start),1);row.addWidget(field('To � local time',self.range_end),1)
         self.export_format=QComboBox();self.export_format.addItems(['JSON','CSV','HTML','Markdown']);row.addWidget(field('File format',self.export_format),1);form.addLayout(row)
         self.only_selected=QCheckBox('Only selected alerts and related process events');form.addWidget(self.only_selected)
         quick=QHBoxLayout();quick.addWidget(button('Export current connections',lambda:self.export_connections(force_all=True)));quick.addWidget(button('Export DNS in report time range',lambda:self.export_dns(force_all=True,report_range=True)));quick.addStretch();form.addLayout(quick)
         form.addWidget(label('All formats retain evidence details and collection limits. Selected scope also includes in-range reputation and audit context.','muted',True))
-        row=QHBoxLayout();row.addWidget(button('Export investigation…',self.export_report,primary=True));row.addWidget(button('Select security events',lambda:self.navigate('alerts'),quiet=True));row.addStretch();form.addLayout(row)
+        row=QHBoxLayout();row.addWidget(button('Export investigation.',self.export_report,primary=True));row.addWidget(button('Select security events',lambda:self.navigate('alerts'),quiet=True));row.addStretch();form.addLayout(row)
         self.export_status=label('No export requested this session.','secondary',True);form.addWidget(self.export_status);ll.addWidget(card)
         card=QFrame();card.setObjectName('card');cl=QVBoxLayout(card);cl.setContentsMargins(20,16,20,16);cl.setSpacing(10)
         cl.addWidget(label('Investigation utilities','sectionTitle'));cl.addWidget(label('Review original Windows logs. Containment remains a reviewed manual procedure in docs/FIREWALL.md; Sentinel does not change firewall rules.','secondary',True))
         row=QHBoxLayout();row.addWidget(button('Open Windows security logs',self.open_logs));row.addStretch();cl.addLayout(row);ll.addWidget(card);ll.addStretch();self.report_tabs.addTab(local,'Local export')
         ai=QWidget();al=QVBoxLayout(ai);al.setContentsMargins(0,15,0,0);al.setSpacing(12)
-        al.addWidget(label('AI assistance · optional','sectionTitle'));al.addWidget(label('Disabled by default. Preview sends nothing. Only scores, severity, fixed indicator codes and generic limits enter the redacted data payload. Sending requires explicit confirmation.','secondary',True))
-        row=QHBoxLayout();row.addWidget(button('Generate redacted preview',self.preview_ai));self.ai_send=button('Send preview…',self.send_ai);self.ai_send.setEnabled(False);row.addWidget(self.ai_send);row.addStretch();al.addLayout(row)
+        al.addWidget(label('AI assistance � optional','sectionTitle'));al.addWidget(label('Disabled by default. Preview sends nothing. Only scores, severity, fixed indicator codes and generic limits enter the redacted data payload. Sending requires explicit confirmation.','secondary',True))
+        row=QHBoxLayout();row.addWidget(button('Generate redacted preview',self.preview_ai));self.ai_send=button('Send preview.',self.send_ai);self.ai_send.setEnabled(False);row.addWidget(self.ai_send);row.addStretch();al.addLayout(row)
         self.ai_preview=QTextEdit();self.ai_preview.setObjectName('code');self.ai_preview.setReadOnly(True);self.ai_preview.setPlaceholderText('Generate a preview to review the exact redacted data payload.');al.addWidget(self.ai_preview,1)
         al.addWidget(label('AI enabled in running configuration.' if self.config.ai_enabled else 'AI is disabled. Configure a provider in Settings and restart to enable it.','muted',True));self.report_tabs.addTab(ai,'Controlled AI sharing')
         self.report_tabs.addTab(self.build_table_page('timeline',embedded=True),'Event history')
@@ -306,17 +338,23 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
             scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             content=QWidget();lay=QVBoxLayout(content);lay.setContentsMargins(0,14,10,12);lay.setSpacing(14);scroll.setWidget(content);self.settings_tabs.addTab(scroll,title);containers[key]=lay
         card,grid=self.settings_card('Collection','Polling is best effort. Sysmon reads an existing local source; Sentinel does not install it. Only a matching Sysmon Event 3 can resolve direction for a current socket.')
-        entries=[('poll_seconds','Polling interval · seconds',1,300),('window_seconds','Behavior window · seconds',60,86400),('min_beacon_observations','Minimum cadence observations',4,1000),('min_interval_seconds','Minimum interval · seconds',1,3600),('fanout_threshold','Destination fanout threshold',5,10000)]
+        entries=[('poll_seconds','Polling interval � seconds',1,300),('window_seconds','Behavior window � seconds',60,86400),('min_beacon_observations','Minimum cadence observations',4,1000),('min_interval_seconds','Minimum interval � seconds',1,3600),('fanout_threshold','Destination fanout threshold',5,10000)]
         for i,(key,title,low,high) in enumerate(entries):
             w=QSpinBox();w.setRange(low,high);w.setValue(getattr(self.config,key));w.setAccessibleName(title);self.setting_controls[key]=w;w.valueChanged.connect(self.settings_changed);grid.addWidget(field(title,w),i//2,i%2)
         w=QDoubleSpinBox();w.setRange(.01,1);w.setSingleStep(.01);w.setDecimals(2);w.setValue(self.config.max_interval_cv);self.setting_controls['max_interval_cv']=w;w.valueChanged.connect(self.settings_changed);grid.addWidget(field('Maximum interval CV',w),2,1)
         w=QCheckBox('Read existing Sysmon events 1, 3, and 22');w.setChecked(self.config.sysmon_enabled);self.setting_controls['sysmon_enabled']=w;w.toggled.connect(self.settings_changed);grid.addWidget(w,3,0,1,2);containers['collection'].addWidget(card)
         card,grid=self.settings_card('Local retention','Pruning bounds table age and row count. SQLite can retain its allocated high-water file size.')
-        for i,(key,title,low,high) in enumerate([('retention_days','Retain history · days',1,365),('max_rows','Maximum rows per table',1000,1000000)]):
+        for i,(key,title,low,high) in enumerate([('retention_days','Retain history � days',1,365),('max_rows','Maximum rows per table',1000,1000000)]):
             w=QSpinBox();w.setRange(low,high);w.setValue(getattr(self.config,key));self.setting_controls[key]=w;w.valueChanged.connect(self.settings_changed);grid.addWidget(field(title,w),0,i)
-        containers['collection'].addWidget(card);containers['collection'].addWidget(label('No resource usage, packet capture, direct ETW/WFP reader or Windows Security audit setup is implemented. Protected processes and Event Log access can require extra privileges. Process command lines and service associations are not collected.','muted',True));containers['collection'].addStretch()
+        containers['collection'].addWidget(card);containers['collection'].addWidget(label('No resource usage, packet capture, direct ETW/WFP reader or Windows Security audit setup is implemented. Protected processes and Event Log access can require extra privileges. Process command lines and service associations are not collected.','muted',True))
+        card,grid=self.settings_card('Desktop behavior','Tray controls affect the application window only. Monitoring continues while Sentinel is minimized or hidden to the tray.')
+        for i,(key,title) in enumerate([('minimize_to_tray','Hide in tray when minimized'),('close_to_tray','Keep running when window is closed'),('native_notifications','Show high and critical alert notifications')]):
+            w=QCheckBox(title);w.setChecked(getattr(self.config,key));self.setting_controls[key]=w;w.toggled.connect(self.settings_changed)
+            if key!='native_notifications' and not self.tray_available:w.setEnabled(False);w.setToolTip('Windows notification area is unavailable in this session.')
+            grid.addWidget(w,i,0,1,2)
+        containers['collection'].addWidget(card);containers['collection'].addStretch()
         card,grid=self.settings_card('External reputation','Manual lookups send one selected public IP, API key and normal request metadata. No file uploads.')
-        for i,(key,title) in enumerate([('external_enabled','Allow external reputation lookups'),('vt_enabled','VirusTotal IP reports'),('abuse_enabled','AbuseIPDB · 30-day report window')]):
+        for i,(key,title) in enumerate([('external_enabled','Allow external reputation lookups'),('vt_enabled','VirusTotal IP reports'),('abuse_enabled','AbuseIPDB � 30-day report window')]):
             w=QCheckBox(title);w.setChecked(getattr(self.config,key));self.setting_controls[key]=w;w.toggled.connect(self.settings_changed);grid.addWidget(w,i,0,1,2)
         containers['privacy'].addWidget(card)
         card,grid=self.settings_card('Optional AI provider','Only a redacted report preview is sent after confirmation. No automatic history or file uploads.')
@@ -347,8 +385,8 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         for k,w in self.action_buttons:
             if k!=key:continue
             usable=enabled
-            if w.text() in ('Inspect file','Open folder','Defender scan…'):usable=enabled and bool(process.get('path'))
-            if w.text()=='IP reputation…':usable=enabled and bool(row.get('remote_ip'))
+            if w.text() in ('Inspect file','Open folder','Defender scan.'):usable=enabled and bool(process.get('path'))
+            if w.text()=='IP reputation.':usable=enabled and bool(row.get('remote_ip'))
             w.setEnabled(usable)
 
     def fill(self,table,rows):
@@ -416,7 +454,9 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         if self.closing:return
         if 'error' in state:
             self.collection_error=state['error'];self.stats[3].update_value('Issue','Open monitoring details for the error')
-            self.live_status.setText('Monitoring issue');self.nav.health_label.setText('Monitoring issue');self.health.setText(state['error']);self.notice(state['error'],'error');return
+            self.live_status.setText('Monitoring issue');self.nav.health_label.setText('Monitoring issue');self.health.setText(state['error'])
+            if self.tray_available:self.tray_icon.setToolTip('Sentinel - monitoring issue; open the window for details')
+            self.notice(state['error'],'error');return
         self.collection_error=None;self.state=state;self.last_snapshot=state['time']
         ranked=sorted(state['processes'],key=lambda r:r['score'],reverse=True);self.risk_by_process={r['process_key']:r for r in ranked}
         self.stats[0].update_value(sum(bool(c.get('remote_ip')) for c in state['connections']),f"{len(state['connections'])} total sockets, including listeners")
@@ -431,6 +471,14 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
             findings.append(([name,r['level'],r['confidence'],f"{r['process']['name']} (PID {r['process']['pid']})",why],r))
         self.fill(self.tables['behavior'],findings)
         self.render_connections();self.update_freshness()
+        if self.config.native_notifications and self.tray_available:
+            for item in state.get('notifications',[]):
+                action='New' if item.get('created') else 'Escalated'
+                reason=item.get('reason') or []
+                detail=reason[0].get('explanation','Review the retained alert evidence.') if reason else 'Review the retained alert evidence.'
+                self.tray_icon.showMessage(f"{action} {item['level']} security alert",
+                    f"{item.get('process','Process')} (PID {item.get('pid')}) - {detail}",
+                    QSystemTrayIcon.MessageIcon.Warning,8000)
 
 
     def update_freshness(self):
@@ -438,7 +486,8 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         age=max(0,int(time.time()-self.last_snapshot));stale=age>max(15,self.config.poll_seconds*3)
         title='Delayed' if stale else 'Active'
         self.stats[3].update_value(title,f'Latest snapshot {age}s ago')
-        self.live_status.setText(('Monitoring delayed' if stale else 'Monitoring active')+f' · {age}s ago');self.nav.health_label.setText('Monitoring delayed' if stale else 'Monitoring active')
+        if self.tray_available:self.tray_icon.setToolTip(f"Sentinel - {'monitoring delayed' if stale else 'monitoring active'}; latest snapshot {age}s ago")
+        self.live_status.setText(('Monitoring delayed' if stale else 'Monitoring active')+f' � {age}s ago');self.nav.health_label.setText('Monitoring delayed' if stale else 'Monitoring active')
 
 
     def refresh_history(self,*_):
@@ -473,7 +522,7 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
             remotes=sorted({str(i.get('evidence',{}).get('remote_ip') or i.get('evidence',{}).get('indicator')) for i in items if i.get('evidence',{}).get('remote_ip') or i.get('evidence',{}).get('indicator')})
             reason=items[0].get('explanation','') if items else payload.get('finding','')
             if len(items)>1:reason+=f" (+{len(items)-1} indicators)"
-            return [a['level'],p.get('name') or 'Unavailable',', '.join(remotes) or '—',reason,self.stamp(a['last_seen']),a['status']],{**a,'_triage':True}
+            return [a['level'],p.get('name') or 'Unavailable',', '.join(remotes) or '-',reason,self.stamp(a['last_seen']),a['status']],{**a,'_triage':True}
         self.fill(self.tables['alerts'],[triage(a) for a in alerts])
         recent=sorted((a for a in alerts if a['status']=='open'),key=lambda a:a['last_seen'],reverse=True)[:3]
         self.fill(self.tables['recent'],[([a['level'],a['payload'].get('process',{}).get('name','Unavailable'),a['payload'].get('finding','inconclusive'),self.stamp(a['last_seen'])],{**a,'_triage':True}) for a in recent])
@@ -489,12 +538,12 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
             who=(d['process_name'] or 'Unavailable')+(f" / {d['pid']}" if d['pid'] is not None else '')
             payload={**d['raw_event'],'_dns_record':d,'existing_rule_evidence':d['security_indicator']}
             status='Success (0)' if str(d['query_status'])=='0' else 'Code '+str(d['query_status']) if d['query_status'] is not None else 'Unavailable'
-            dns_rows.append(([self.stamp(d['timestamp_epoch']),who,d['domain'],d['query_type'] or '—',d['response'] or 'Unavailable',status,'Repeated queries (heuristic)' if d['security_indicator'] else 'No domain verdict'],payload))
+            dns_rows.append(([self.stamp(d['timestamp_epoch']),who,d['domain'],d['query_type'] or '-',d['response'] or 'Unavailable',status,'Repeated queries (heuristic)' if d['security_indicator'] else 'No domain verdict'],payload))
         self.fill(self.tables['dns'],dns_rows)
-        self.dns_stamp.setText(f"{len(self.dns_records):,} / {self.dns_total:,} retained queries in this range · History read {self.stamp(self.dns_loaded_at)}")
+        self.dns_stamp.setText(f"{len(self.dns_records):,} / {self.dns_total:,} retained queries in this range � History read {self.stamp(self.dns_loaded_at)}")
         recent_dns=result.get('dns_recent',0)
-        self.stats[1].update_value(recent_dns if recent_dns or self.config.sysmon_enabled else '—','Observed in last 15 minutes' if recent_dns or self.config.sysmon_enabled else 'Sysmon DNS is not enabled')
-        self.open_alert_count=result.get('open_alerts',sum(a['status']=='open' for a in alerts));self.stats[2].update_value(self.open_alert_count,'Open alerts · suspicious is not confirmed')
+        self.stats[1].update_value(recent_dns if recent_dns or self.config.sysmon_enabled else '-','Observed in last 15 minutes' if recent_dns or self.config.sysmon_enabled else 'Sysmon DNS is not enabled')
+        self.open_alert_count=result.get('open_alerts',sum(a['status']=='open' for a in alerts));self.stats[2].update_value(self.open_alert_count,'Open alerts � suspicious is not confirmed')
         self.fill(self.tables['intel'],[([r['source'],r['indicator'],'Fresh' if r['expires']>time.time() else 'Expired',self.stamp(r['time']),self.stamp(r['expires']),json.dumps(r['payload'],ensure_ascii=True)],r) for r in reps])
         if 'time' in self.state:self.render_connections()
         # If the range changed while this read was in flight, immediately load the latest range.
@@ -506,7 +555,7 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
     def job(self,fn,callback=None,quiet=False):
         if self.pending>=2:self.notice('Two background tasks are running. Try again after one finishes.','info');return False
         self.pending+=1;self.task_status.setText(f'{self.pending} background tasks')
-        if not quiet:self.notice('Background investigation running…','info')
+        if not quiet:self.notice('Background investigation running.','info')
         future=self.pool.submit(fn);future.add_done_callback(lambda f:self.bridge.completed.emit(f,(callback,quiet)));return True
 
     def job_done(self,future,context):
@@ -527,8 +576,8 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
 
     def show_result(self,result,context=None):
         if isinstance(result,dict) and result.get('export_error'):
-            self.export_status.setText('Export failed · '+result['export_error']);self.notice(result['export_error'],'error');return
-        if isinstance(result,dict) and result.get('saved'):self.export_status.setText('Export complete · '+result['saved']);self.notice('Investigation report saved.');return
+            self.export_status.setText('Export failed � '+result['export_error']);self.notice(result['export_error'],'error');return
+        if isinstance(result,dict) and result.get('saved'):self.export_status.setText('Export complete � '+result['saved']);self.notice('Investigation report saved.');return
         if context is not None:self.result_record=context
         if self.result_record:self.inspector.set_record(self.result_record)
         self.inspector.show();self.adapt_inspector();self.inspector.show_result(result)
@@ -536,7 +585,7 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
     def show_collection_limits(self):self.record_selected('overview',{'source':'Collector health','gaps':self.state.get('gaps',[]),'last_snapshot':self.stamp(self.last_snapshot) if self.last_snapshot else 'Not yet observed','note':'Collector activity is not proof of endpoint safety.'})
 
     def settings_changed(self,*_):
-        if not self.syncing_settings:self.form_dirty=True;self.settings_status.setText('Unsaved changes · Save, then restart to apply.')
+        if not self.syncing_settings:self.form_dirty=True;self.settings_status.setText('Unsaved changes � Save, then restart to apply.')
 
     def form_config(self):
         data={key:w.isChecked() if isinstance(w,QCheckBox) else w.value() if isinstance(w,(QSpinBox,QDoubleSpinBox)) else w.text() for key,w in self.setting_controls.items()}
@@ -561,5 +610,6 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         try:
             cfg=Config(**json.loads(self.config_text.toPlainText())).validate() if self.settings_tabs.currentIndex()==2 else self.form_config();cfg.save(self.directory/'config.json')
             self.syncing_settings=True;self.config_text.setPlainText(json.dumps(asdict(cfg),indent=2));self.syncing_settings=False;self.form_dirty=False
-            self.settings_status.setText('Saved · Restart Sentinel to apply. Current monitoring continues.');self.notice('Settings saved. Restart Sentinel to apply.')
+            self.settings_status.setText('Saved � Restart Sentinel to apply. Current monitoring continues.');self.notice('Settings saved. Restart Sentinel to apply.')
         except (TypeError,ValueError,OSError) as exc:self.syncing_settings=False;self.notice('Settings were not saved: '+str(exc),'error')
+

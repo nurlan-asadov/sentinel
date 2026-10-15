@@ -108,6 +108,8 @@ def test_gui_all_pages_and_background_export(tmp_path):
     app = QApplication.instance() or QApplication([])
     app.setStyleSheet(STYLE)
     window = Window(Config(), tmp_path, start_engine=False)
+    assert {action.text() for action in window.tray_icon.contextMenu().actions()} >= {
+        'Open Sentinel', 'Refresh now', 'Review security alerts', 'Exit Sentinel'}
     window.show()
     window.receive({'time': time.time(), 'processes': [], 'connections': [], 'gaps': ['Synthetic UI check only'], 'dns': []})
     for index in range(7):
@@ -127,6 +129,17 @@ def test_gui_all_pages_and_background_export(tmp_path):
     assert not window.isVisible()
 
 
+def test_config_tray_defaults_and_old_json_compatibility(tmp_path):
+    path=tmp_path/'config.json'
+    path.write_text('{"poll_seconds": 3}',encoding='utf-8')
+    cfg=Config.load(path)
+    assert cfg.minimize_to_tray is True
+    assert cfg.close_to_tray is False
+    assert cfg.native_notifications is True
+    cfg.close_to_tray='yes'
+    with pytest.raises(ValueError):cfg.validate()
+
+
 @pytest.mark.skipif(os.name != 'nt', reason='Windows native Authenticode')
 def test_native_file_inspection_read_only():
     path = Path(os.environ['SystemRoot'])/'System32/notepad.exe'
@@ -134,3 +147,4 @@ def test_native_file_inspection_read_only():
     assert len(result['sha256']) == 64
     assert result['signature'] in {'Valid', 'NotSigned', 'NotTrusted', 'UnknownError', 'unavailable'}
     assert result['signature'] != 'unavailable', result
+
