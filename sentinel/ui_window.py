@@ -473,7 +473,7 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         self.render_connections();self.update_freshness()
         if self.config.native_notifications and self.tray_available:
             for item in state.get('notifications',[]):
-                action='New' if item.get('created') else 'Escalated'
+                action='Escalated' if item.get('escalated') else 'New'
                 reason=item.get('reason') or []
                 detail=reason[0].get('explanation','Review the retained alert evidence.') if reason else 'Review the retained alert evidence.'
                 self.tray_icon.showMessage(f"{action} {item['level']} security alert",

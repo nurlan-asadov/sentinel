@@ -50,19 +50,24 @@ class Store:
         from dataclasses import asdict
         uid = fingerprint(p.key, result)
         previous = self.db.execute("SELECT score,level FROM alerts WHERE id=?", (uid,)).fetchone()
+        prior_for_process = self.db.execute(
+            "SELECT level FROM alerts WHERE process_key=? ORDER BY score DESC,last_seen DESC LIMIT 1",
+            (p.key,)).fetchone()
         payload = json.dumps({"process": asdict(p), **result})
         self.db.execute("""INSERT INTO alerts VALUES(?,?,?,?,?,?,?,?)
             ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen,score=excluded.score,level=excluded.level,payload=excluded.payload""",
             (uid, now, now, p.key, result["score"], result["level"], "open", payload))
         created = previous is None
         rank = {"Informational": 0, "Low": 1, "Medium": 2, "High": 3, "Critical": 4}
-        escalated = bool(previous and rank.get(result["level"], 0) > rank.get(previous["level"], 0))
+        escalated = bool((previous and rank.get(result["level"], 0) > rank.get(previous["level"], 0)) or
+                         (prior_for_process and rank.get(result["level"], 0) > rank.get(prior_for_process["level"], 0)))
         if created or escalated:
-            self.event("alert_created" if created else "alert_escalated",
+            self.event("alert_escalated" if escalated else "alert_created",
                        {"id": uid, "score": result["score"], "level": result["level"],
                         "process": p.name, "pid": p.pid, "reason": result.get("indicators", [])},
                        p.key, now)
             return {"id": uid, "created": created, "escalated": escalated,
+                    "notify": bool(escalated or (created and prior_for_process is None)),
                     "level": result["level"], "score": result["score"],
                     "process": p.name, "pid": p.pid,
                     "reason": result.get("indicators", [])}

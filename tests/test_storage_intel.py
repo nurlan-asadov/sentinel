@@ -45,8 +45,7 @@ def test_alert_dedup_ack_and_suppression(db):
 def test_alert_notifications_are_created_once_and_only_on_severity_escalation(db):
     p = Process(42, 1, 'review.exe')
     low = score([Indicator('provenance', 'provenance', 20, 'Initial evidence', 'local')])
-    high = score([Indicator('provenance', 'provenance', 20, 'Initial evidence', 'local'),
-                  Indicator('ancestry', 'ancestry', 25, 'Additional evidence', 'local')])
+    high = score([Indicator('provenance', 'provenance', 40, 'Initial evidence', 'local')])
     first = db.alert(p, low, 10)
     assert first and first['created'] and first['level'] == 'Low'
     assert db.alert(p, low, 11) is None

@@ -251,7 +251,7 @@ class Engine:
                                     reps.append(cached)
                         result = detector.analyze(p, now, reps)
                         alert_change = db.alert(p, result, now)
-                        if alert_change and alert_change["level"] in {"High", "Critical"}:
+                        if alert_change and alert_change.get("notify") and alert_change["level"] in {"High", "Critical"}:
                             notifications.append(alert_change)
                         ranked.append({"process": asdict(p), "process_key": p.key, **result})
                     for c in connections:
