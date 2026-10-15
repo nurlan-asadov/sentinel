@@ -31,9 +31,31 @@ class Engine:
         self.sysmon_thread = None
         self.metadata_thread = None
         self.lifecycle_lock = threading.Lock()
+        self.metrics_lock = threading.Lock()
+        self.metrics = {"snapshot_cycles": 0, "snapshot_failures": 0,
+                        "processes_seen": 0, "connections_seen": 0,
+                        "sysmon_events_received": 0, "sysmon_events_enqueued": 0,
+                        "sysmon_events_dropped": 0, "sysmon_events_processed": 0,
+                        "metadata_jobs_dropped": 0, "metadata_results_dropped": 0}
+        self.last_snapshot_at = None
         self.started = False
         self.worker_restarts = {"collector": 0, "process-metadata": 0, "sysmon": 0}
         self.worker_retry_after = {}
+
+    def metric_add(self, name, value=1):
+        with self.metrics_lock:
+            self.metrics[name] += value
+
+    def health_snapshot(self):
+        with self.metrics_lock:
+            health = dict(self.metrics)
+            health["last_snapshot_at"] = self.last_snapshot_at
+        health.update({"sysmon_queue_depth": self.sysmon_queue.qsize(),
+                       "sysmon_queue_capacity": self.sysmon_queue.maxsize,
+                       "metadata_queue_depth": self.metadata_requests.qsize(),
+                       "metadata_queue_capacity": self.metadata_requests.maxsize,
+                       "worker_restarts": dict(self.worker_restarts)})
+        return health
 
     def start(self):
         with self.lifecycle_lock:
@@ -114,6 +136,7 @@ class Engine:
             try:
                 self.enrichments.put((process_key, result, file_key), timeout=0.5)
             except queue.Full:
+                self.metric_add("metadata_results_dropped")
                 continue
 
     def sysmon_loop(self):
@@ -125,8 +148,19 @@ class Engine:
             try:
                 events = reader.poll()
                 for event in events:
-                    self.sysmon_queue.put_nowait(event)
-                self.sysmon_queue.put_nowait({"health": "Sysmon channel readable; completeness depends on Sysmon configuration."})
+                    if "health" not in event:
+                        self.metric_add("sysmon_events_received")
+                    try:
+                        self.sysmon_queue.put_nowait(event)
+                        if "health" not in event:
+                            self.metric_add("sysmon_events_enqueued")
+                    except queue.Full:
+                        if "health" not in event:
+                            self.metric_add("sysmon_events_dropped")
+                try:
+                    self.sysmon_queue.put_nowait({"health": "Sysmon channel readable; completeness depends on Sysmon configuration."})
+                except queue.Full:
+                    pass
             except Exception as exc:
                 try:
                     self.sysmon_queue.put_nowait({"health": "Sysmon gap: " + type(exc).__name__ + "; unavailable, denied, backlog overflow, or log reset. Restart after resolving source."})
@@ -172,7 +206,8 @@ class Engine:
                 if self.pause_event.is_set():
                     if not pause_published:
                         self.publish({"paused": True, "time": time.time(),
-                                      "monitoring_status": "paused", "gaps": ["Collection paused by user."]})
+                                      "monitoring_status": "paused", "gaps": ["Collection paused by user."],
+                                      "health": self.health_snapshot()})
                         pause_published = True
                     self.stop_event.wait(0.25)
                     continue
@@ -181,6 +216,11 @@ class Engine:
                 try:
                     processes, connections, gaps = collector.snapshot()
                     now = time.time()
+                    self.metric_add("snapshot_cycles")
+                    self.metric_add("processes_seen", len(processes))
+                    self.metric_add("connections_seen", len(connections))
+                    with self.metrics_lock:
+                        self.last_snapshot_at = now
                     pmap = {p.key: p for p in processes}
                     for c in connections:
                         cached_direction = flow_directions.get(c.key)
@@ -222,7 +262,7 @@ class Engine:
                                         self.metadata_requests.put_nowait((p.key, file_key, p.path))
                                         metadata_attempted.add(file_key)
                                     except queue.Full:
-                                        pass
+                                        self.metric_add("metadata_jobs_dropped")
                             except (OSError, ValueError):
                                 gap = "Executable metadata unavailable (file missing or access denied)"
                                 if gap not in p.gaps: p.gaps.append(gap)
@@ -263,6 +303,7 @@ class Engine:
                         if "health" in event:
                             sysmon_health = event["health"]
                             continue
+                        self.metric_add("sysmon_events_processed")
                         fields = event.get("fields", {})
                         if not isinstance(fields, dict):
                             sysmon_health = "Sysmon event skipped: malformed fields."
@@ -343,10 +384,12 @@ class Engine:
                                           "connection_risk": connection_risks[c.key]} for c in connections],
                         "gaps": gaps+[sysmon_health], "dns": dns,
                         "notifications": notifications,
-                        "monitoring_status": "active"})
+                        "monitoring_status": "active", "health": self.health_snapshot()})
                 except Exception as exc:
+                    self.metric_add("snapshot_failures")
                     log.error("collection_cycle_failed", extra={"error_type": type(exc).__name__})
-                    self.publish({"error": "Collection cycle failed: "+type(exc).__name__})
+                    self.publish({"error": "Collection cycle failed: "+type(exc).__name__,
+                                  "health": self.health_snapshot()})
                 self.refresh_event.wait(max(0.1, self.config.poll_seconds-(time.monotonic()-tick)))
                 self.refresh_event.clear()
         except Exception as exc:

@@ -531,7 +531,12 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         self.collection_error=None;self.state=state;self.last_snapshot=state['time']
         ranked=sorted(state['processes'],key=lambda r:r['score'],reverse=True);self.risk_by_process={r['process_key']:r for r in ranked}
         self.stats[0].update_value(sum(bool(c.get('remote_ip')) for c in state['connections']),f"{len(state['connections'])} total sockets, including listeners")
-        self.health.setText('Updated '+self.stamp(state['time']));self.health.setToolTip('\n'.join(state.get('gaps',[])))
+        health=state.get('health') or {}
+        drops=health.get('sysmon_events_dropped',0)+health.get('metadata_jobs_dropped',0)+health.get('metadata_results_dropped',0)
+        failures=health.get('snapshot_failures',0)
+        summary='Updated '+self.stamp(state['time'])
+        if drops or failures:summary+=f' � {drops} queued item drops, {failures} failed snapshots since launch'
+        self.health.setText(summary);self.health.setToolTip('\n'.join(state.get('gaps',[])))
         self.fill(self.tables['processes'],[([r['process']['name'],r['process']['pid'] if r['process']['pid'] is not None else '',r['process'].get('ppid') if r['process'].get('ppid') is not None else '',r['level'],r['score'],r['process']['signature'],r['process']['parent'],r['process']['path']],r) for r in ranked])
         findings=[]
         for r in ranked:
@@ -675,7 +680,7 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         if self.result_record:self.inspector.set_record(self.result_record)
         self.inspector.show();self.adapt_inspector();self.inspector.show_result(result)
 
-    def show_collection_limits(self):self.record_selected('overview',{'source':'Collector health','gaps':self.state.get('gaps',[]),'last_snapshot':self.stamp(self.last_snapshot) if self.last_snapshot else 'Not yet observed','note':'Collector activity is not proof of endpoint safety.'})
+    def show_collection_limits(self):self.record_selected('overview',{'source':'Collector health','gaps':self.state.get('gaps',[]),'health_counters':self.state.get('health',{}),'last_snapshot':self.stamp(self.last_snapshot) if self.last_snapshot else 'Not yet observed','note':'Counters are cumulative since this application run. Zero queue drops do not prove that the source itself recorded every event. Collector activity is not proof of endpoint safety.'})
 
     def settings_changed(self,*_):
         if not self.syncing_settings:self.form_dirty=True;self.settings_status.setText('Unsaved changes � Save, then restart to apply.')

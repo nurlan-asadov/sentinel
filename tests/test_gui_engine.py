@@ -28,6 +28,7 @@ def test_engine_publishes_and_stops(tmp_path):
         while not snapshots and time.monotonic() < deadline:
             time.sleep(0.05)
         assert snapshots and 'connections' in snapshots[-1], snapshots
+        assert {'snapshot_cycles','snapshot_failures','sysmon_events_dropped','metadata_jobs_dropped'} <= snapshots[-1]['health'].keys()
     finally:
         engine.stop(); engine.thread.join(timeout=10)
     assert not engine.thread.is_alive()
@@ -95,6 +96,17 @@ def test_stopped_worker_is_restarted_with_bounded_backoff(tmp_path):
         engine.stop()
         for worker in (engine.thread,engine.sysmon_thread,engine.metadata_thread):
             if worker:worker.join(timeout=2)
+
+
+def test_health_counters_are_cumulative_and_include_queue_capacity(tmp_path):
+    engine=Engine(Config(),tmp_path,lambda _state:None)
+    engine.metric_add('sysmon_events_dropped',2)
+    engine.metric_add('snapshot_failures')
+    health=engine.health_snapshot()
+    assert health['sysmon_events_dropped']==2
+    assert health['snapshot_failures']==1
+    assert health['sysmon_queue_depth']==0
+    assert health['sysmon_queue_capacity']==2048
 
 
 def test_process_hash_and_signature_are_applied_by_background_worker(tmp_path,monkeypatch):

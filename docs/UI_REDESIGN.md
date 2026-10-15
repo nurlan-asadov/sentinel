@@ -6,6 +6,8 @@ The earlier process, reputation and event-history tools are preserved as seconda
 
 The tray menu exposes current monitoring status, recent open alerts, refresh, pause/resume, notification settings and exit. Pausing suppresses collector, Sysmon and metadata polling while preserving the latest snapshot in the UI; resume wakes collection immediately. Native notifications open the matching alert when clicked, and are grouped/rate-limited to reduce repeated prompts. A UI-thread watchdog retries stopped workers with bounded exponential backoff.
 
+Overview monitoring details include run-cumulative snapshot successes/failures, process/socket observation counts, Sysmon received/enqueued/processed/dropped counts, metadata queue drops, queue depth/capacity and worker restarts. Queue-drop counts are application-side and do not establish source completeness. Sysmon configuration, OS permissions, short-lived traffic and upstream event loss can still limit visibility.
+
 Design references were reviewed at [Portmaster](https://safing.io/) and [GlassWire](https://www.glasswire.com/features/). The design borrows the priorities of visible application/network relationships and approachable monitoring; it does not copy either product's interface or claim its collection/blocking features. There are no decorative graphs or generated production metrics.
 
 ## Source changes
