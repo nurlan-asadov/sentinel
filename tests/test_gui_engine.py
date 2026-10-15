@@ -1,0 +1,136 @@
+import os
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+import time
+from pathlib import Path
+import pytest
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+from sentinel.config import Config
+from sentinel.collector import Collector
+from sentinel.engine import Engine
+from sentinel.gui import Window, STYLE
+from sentinel.windows import inspect_file
+
+
+def test_native_collector_smoke():
+    processes, connections, gaps = Collector().snapshot()
+    assert processes and gaps
+    assert any(p.pid == os.getpid() and p.started for p in processes)
+    assert all(c.protocol in {'TCP', 'UDP'} for c in connections)
+
+
+def test_engine_publishes_and_stops(tmp_path):
+    snapshots = []
+    engine = Engine(Config(poll_seconds=1), tmp_path, snapshots.append)
+    engine.start()
+    try:
+        deadline = time.monotonic()+15
+        while not snapshots and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert snapshots and 'connections' in snapshots[-1], snapshots
+    finally:
+        engine.stop(); engine.thread.join(timeout=10)
+    assert not engine.thread.is_alive()
+
+
+def test_manual_refresh_wakes_collector_without_waiting_for_poll(tmp_path):
+    snapshots=[]
+    engine=Engine(Config(poll_seconds=300),tmp_path,snapshots.append);engine.start()
+    try:
+        deadline=time.monotonic()+10
+        while not snapshots and time.monotonic()<deadline:time.sleep(.02)
+        assert snapshots and 'connections' in snapshots[-1]
+        initial=len(snapshots);engine.request_refresh();deadline=time.monotonic()+5
+        while len(snapshots)==initial and time.monotonic()<deadline:time.sleep(.02)
+        assert len(snapshots)>initial
+    finally:
+        engine.stop();engine.thread.join(timeout=10)
+    assert not engine.thread.is_alive()
+
+
+def test_process_hash_and_signature_are_applied_by_background_worker(tmp_path,monkeypatch):
+    import sentinel.engine as engine_module
+    import sentinel.windows as windows_module
+    from sentinel.model import Process
+    image=tmp_path/'observed.exe';image.write_bytes(b'fixture executable bytes')
+    process=Process(423,time.time()-100,'fixture.exe',str(image))
+    class StubCollector:
+        def snapshot(self):return [process],[],['Synthetic process fixture only']
+    monkeypatch.setattr(engine_module,'Collector',StubCollector)
+    calls=[]
+    def inspect(path,max_size):
+        calls.append((path,max_size))
+        stat=Path(path).stat()
+        return {'path':path,'sha256':'a'*64,'signature':'Valid','signer':'Test Publisher',
+                'size':stat.st_size,'created':1.0,'modified':2.0,
+                'file_identity':{'device':stat.st_dev,'file_id':stat.st_ino,'size':stat.st_size,'modified_ns':stat.st_mtime_ns},'metadata_status':'complete'}
+    monkeypatch.setattr(windows_module,'inspect_file',inspect)
+    snapshots=[];engine=Engine(Config(poll_seconds=1),tmp_path/'data',snapshots.append);engine.start()
+    try:
+        deadline=time.monotonic()+5
+        while time.monotonic()<deadline:
+            if snapshots and snapshots[-1].get('processes') and snapshots[-1]['processes'][0]['process']['sha256']:
+                break
+            time.sleep(.02)
+        assert snapshots[-1]['processes'][0]['process']['sha256']=='a'*64
+        assert snapshots[-1]['processes'][0]['process']['signature']=='Valid'
+        assert calls==[(str(image),256*1024**2)]
+    finally:
+        engine.stop();engine.thread.join(timeout=10);engine.metadata_thread.join(timeout=10)
+    assert not engine.thread.is_alive() and not engine.metadata_thread.is_alive()
+    restarted=[];engine2=Engine(Config(poll_seconds=1),tmp_path/'data',restarted.append);engine2.start()
+    try:
+        deadline=time.monotonic()+5
+        while time.monotonic()<deadline:
+            if restarted and restarted[-1].get('processes') and restarted[-1]['processes'][0]['process']['sha256']:
+                break
+            time.sleep(.02)
+        assert restarted[-1]['processes'][0]['process']['sha256']=='a'*64
+        assert len(calls)==1  # Exact path/size/mtime cache survives restart.
+    finally:
+        engine2.stop();engine2.thread.join(timeout=10);engine2.metadata_thread.join(timeout=10)
+    assert not engine2.thread.is_alive() and not engine2.metadata_thread.is_alive()
+    image.write_bytes(b'updated fixture executable with a new identity')
+    refreshed=[];engine3=Engine(Config(poll_seconds=1),tmp_path/'data',refreshed.append);engine3.start()
+    try:
+        deadline=time.monotonic()+5
+        while time.monotonic()<deadline:
+            if len(calls)>1 and refreshed and refreshed[-1].get('processes') and refreshed[-1]['processes'][0]['process']['sha256']:
+                break
+            time.sleep(.02)
+        assert len(calls)==2
+    finally:
+        engine3.stop();engine3.thread.join(timeout=10);engine3.metadata_thread.join(timeout=10)
+    assert not engine3.thread.is_alive() and not engine3.metadata_thread.is_alive()
+
+
+def test_gui_all_pages_and_background_export(tmp_path):
+    app = QApplication.instance() or QApplication([])
+    app.setStyleSheet(STYLE)
+    window = Window(Config(), tmp_path, start_engine=False)
+    window.show()
+    window.receive({'time': time.time(), 'processes': [], 'connections': [], 'gaps': ['Synthetic UI check only'], 'dns': []})
+    for index in range(7):
+        window.nav.setCurrentRow(index)
+        app.processEvents()
+        assert window.stack.currentIndex() == index
+    deadline = time.monotonic()+5
+    while window.pending and time.monotonic() < deadline:
+        app.processEvents(); time.sleep(.02)
+    assert window.tables['alerts'].rowCount() == 0
+    window.preview_ai()
+    deadline = time.monotonic()+5
+    while window.pending and time.monotonic() < deadline:
+        app.processEvents(); time.sleep(.02)
+    assert window.preview_data and window.preview_data['findings'] == []
+    window.close(); app.processEvents()
+    assert not window.isVisible()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows native Authenticode')
+def test_native_file_inspection_read_only():
+    path = Path(os.environ['SystemRoot'])/'System32/notepad.exe'
+    result = inspect_file(str(path))
+    assert len(result['sha256']) == 64
+    assert result['signature'] in {'Valid', 'NotSigned', 'NotTrusted', 'UnknownError', 'unavailable'}
+    assert result['signature'] != 'unavailable', result

@@ -1,0 +1,17 @@
+{
+  "poll_seconds": 3,
+  "window_seconds": 1800,
+  "min_beacon_observations": 6,
+  "max_interval_cv": 0.15,
+  "min_interval_seconds": 10,
+  "fanout_threshold": 25,
+  "retention_days": 14,
+  "max_rows": 100000,
+  "sysmon_enabled": false,
+  "external_enabled": false,
+  "vt_enabled": false,
+  "abuse_enabled": false,
+  "ai_enabled": false,
+  "ai_endpoint": "",
+  "ai_model": ""
+}

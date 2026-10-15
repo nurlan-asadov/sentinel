@@ -1,0 +1,7 @@
+{
+  "description": "Synthetic flow start offsets; no real malicious addresses or files",
+  "benign_irregular": [0, 13, 55, 62, 141, 196, 301],
+  "periodic": [0, 60, 120, 180, 240, 300, 360],
+  "jittered_periodic": [0, 61, 119, 181, 239, 301, 360],
+  "insufficient": [0, 60, 120]
+}

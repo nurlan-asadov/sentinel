@@ -1,0 +1,94 @@
+{
+  "purpose": "Sentinel improvement change inventory. SHA-256 values identify the exact packaged source revision; no configuration or SQLite schema migration was introduced.",
+  "modified_files": {
+    "sentinel/collector.py": {
+      "sha256": "6d296d6f1cf35bfe23850187506ddf56f0bb112ace90b0fa1491fb26ac4218fe",
+      "change": "Capture parent executable path where accessible; retain psutil as the polling source."
+    },
+    "sentinel/detection.py": {
+      "sha256": "5f27235b25e418a0bfd9f9e9028fafe5e3f0625f53fb558dcbd6819f0bbdb772",
+      "change": "Do not infer outbound cadence from unknown direction; keep general peer activity available."
+    },
+    "sentinel/engine.py": {
+      "sha256": "61dbb796107b85e01dcce7f6f0f89475f3e2ca73759f9ea89ad28fab7203427c",
+      "change": "Bounded async metadata queue, persistent identity-checked cache, recent Sysmon direction retention and per-connection reputation risk."
+    },
+    "sentinel/model.py": {
+      "sha256": "97043266d147c48df51d64d0dd951b310323ff0ac0c217b9bb104a0ef7cc8612",
+      "change": "Add process metadata fields; separate risk, confidence and severity thresholds; distinguish target evidence in alert IDs."
+    },
+    "sentinel/storage.py": {
+      "sha256": "355664c3e59286735d75bb2927eb3d1556672404a27c0d8de2d8bbd2bcb236dd",
+      "change": "Raise alert threshold to the 20-point boundary and add a covering event-kind index."
+    },
+    "sentinel/windows.py": {
+      "sha256": "a1767433d7ec7ed147478d210e5d77aec031f2d5eb14e4659288f519bc0e3507",
+      "change": "Return file identity/stat metadata; refuse network paths; map Sysmon Initiated and safely match exact sockets."
+    },
+    "sentinel/snapshots.py": {
+      "sha256": "8af45799ce1e30ed84f12d31d16ed2673b0fc45fcd0de96f3e44b01fb712669a",
+      "change": "Export parent/executable metadata and separate process/connection risk; restrict DNS links to same process/IP/time window."
+    },
+    "sentinel/ui_actions.py": {
+      "sha256": "c88a69f556dcb5bbb0e4a97972439e01cd3c47ca46da0c96aa1fb394ad0e27f8",
+      "change": "Cache manual inspection results only when file identity still matches."
+    },
+    "sentinel/ui_snapshot_actions.py": {
+      "sha256": "584045d567ebacb539cd3312d9c19755649b7605e96ff53e6aa91943a7e22421",
+      "change": "Use the current bounded DNS-correlation records when freezing network exports."
+    },
+    "sentinel/ui_window.py": {
+      "sha256": "0b50ba466b12cc065b86cbfcf84e0c1bf32808f9b08132c4a3037758015cd03b",
+      "change": "Load recent DNS correlation evidence, explain collection limitations and process metadata behavior in Settings."
+    },
+    "tests/test_detection.py": {
+      "sha256": "ad933acbbeac65971ae3f017deeeb9c22a852d26e03686c8e2353abc6cf5a6b8",
+      "change": "Cover strict direction, severity/confidence boundaries and endpoint-specific alert IDs."
+    },
+    "tests/test_gui_engine.py": {
+      "sha256": "a197c20d45f338120b0da7b63b7ea0974c22b77eb9af00ce2bf4d8aed260bc57",
+      "change": "Verify worker-collected hashes and signatures update the live process record."
+    },
+    "tests/test_memory_bounds.py": {
+      "sha256": "c8f73b88ee3f3e911a54c058214b24b3b0b344beb43711caaafb8eef133675fc",
+      "change": "Exercise stream limits with explicitly outbound synthetic events."
+    },
+    "tests/test_reports_windows.py": {
+      "sha256": "fda0ba5376d2bf82e5b657c2e8bedaf0bdc87c72ae6e8f14186a461d0f306c2d",
+      "change": "Verify Sysmon direction and exact endpoint matching."
+    },
+    "tests/test_snapshots.py": {
+      "sha256": "e17106e5183df0f3366805db8015d3a09c11ac08250adc6e0f5db2d98f30889b",
+      "change": "Verify temporal DNS matches and separate process/connection risk fields."
+    },
+    "tests/test_ui_redesign.py": {
+      "sha256": "f9e44c021961f6e1f8b493fae33b822593bcbc3837510ac7c1ebb788e5f1d979",
+      "change": "Keep UI fixtures consistent with outbound evidence and the 20-point alert boundary."
+    },
+    "tests/test_storage_intel.py": {
+      "sha256": "8dc3e396f4f6387117e74b28823f4d177c130f68d16ee949413a1f0f8d1a72b0",
+      "change": "Verify the additive event-kind index used for metadata cache reads."
+    },
+    "README.md": {
+      "sha256": "632c8c14b43dc0ae6603a2c54ff137925bfbdc789fa050371492234732d6e8c9",
+      "change": "Document metadata, direction, scoring, confidence and remaining source limitations."
+    },
+    "docs/UI_REDESIGN.md": {
+      "sha256": "5b988d17810f95b9c1ee033d15656487a35deb3d1a45e3b86a108433d01a0992",
+      "change": "Describe the modified backend responsibilities and telemetry boundaries."
+    },
+    "docs/FEATURES.md": {
+      "sha256": "156cbe1d1ed3eb58d002e14733fc6401cec4c71187d5856e26d97e8c05082d52",
+      "change": "Update the implemented scope and explicit collection limitations."
+    },
+    "docs/VALIDATION.md": {
+      "sha256": "6c662ecee1c065c7b8d52a79b2481d5c26c9ee29ee65b4c8f32e0c4930b78ddb",
+      "change": "Record final verification results and new coverage."
+    }
+  },
+  "preserved": [
+    "Existing PySide6, psutil and SQLite application; no framework or third-party dependency change.",
+    "Existing Sysmon Event Log reader, optional-source behavior, retention policies and defensive consent controls.",
+    "Existing manual reputation, reports, settings, Threat Analysis tools and native snapshot export."
+  ]
+}

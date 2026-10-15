@@ -1,0 +1,350 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>SYNTHETIC SAMPLE — Sentinel</title><style>body{background:#0d1523;color:#dbe7f5;font:15px system-ui;max-width:1100px;margin:40px auto;padding:20px}h1{color:#55dcc1}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#162338;padding:24px;border-radius:12px}</style><h1>SYNTHETIC SAMPLE — Sentinel</h1><p>Evidence supports investigation; it does not establish compromise.</p><pre>{
+  &quot;schema&quot;: &quot;sentinel.report.v1&quot;,
+  &quot;generated_at&quot;: &quot;2026-10-15T00:00:00+00:00&quot;,
+  &quot;synthetic&quot;: true,
+  &quot;range&quot;: {
+    &quot;start&quot;: 1792022400,
+    &quot;end&quot;: 1792023000
+  },
+  &quot;limitations&quot;: [
+    &quot;Polling misses short-lived sockets; duration is an observed lower bound.&quot;,
+    &quot;No packet inspection, TLS decryption, kernel sensor, or complete DNS capture.&quot;,
+    &quot;Sysmon requires an existing installation and relevant event configuration; event log loss is possible.&quot;,
+    &quot;Behavior and reputation are evidence for investigation, not proof of malware.&quot;,
+    &quot;Unknown data is not a clean verdict; stale intelligence is excluded from scoring.&quot;,
+    &quot;All addresses are reserved documentation ranges. Hash is a placeholder. No real detection is claimed.&quot;
+  ],
+  &quot;alerts&quot;: [
+    {
+      &quot;id&quot;: &quot;SYNTHETIC-ONLY&quot;,
+      &quot;time&quot;: 1792022920,
+      &quot;last_seen&quot;: 1792022920,
+      &quot;process_key&quot;: &quot;4242:1792022400&quot;,
+      &quot;score&quot;: 40,
+      &quot;level&quot;: &quot;Medium&quot;,
+      &quot;status&quot;: &quot;open&quot;,
+      &quot;payload&quot;: {
+        &quot;process&quot;: {
+          &quot;pid&quot;: 4242,
+          &quot;started&quot;: 1792022400,
+          &quot;name&quot;: &quot;synthetic-agent.exe&quot;,
+          &quot;path&quot;: &quot;C:\\Synthetic\\Temp\\synthetic-agent.exe&quot;,
+          &quot;ppid&quot;: null,
+          &quot;parent&quot;: &quot;&quot;,
+          &quot;signature&quot;: &quot;NotSigned&quot;,
+          &quot;signer&quot;: &quot;&quot;,
+          &quot;sha256&quot;: &quot;0000000000000000000000000000000000000000000000000000000000000000&quot;,
+          &quot;gaps&quot;: [
+            &quot;Synthetic executable: no such file was executed&quot;
+          ]
+        },
+        &quot;score&quot;: 40,
+        &quot;level&quot;: &quot;Medium&quot;,
+        &quot;groups&quot;: {
+          &quot;cadence&quot;: 20,
+          &quot;provenance&quot;: 20
+        },
+        &quot;confidence&quot;: &quot;moderate&quot;,
+        &quot;finding&quot;: &quot;suspicious&quot;,
+        &quot;indicators&quot;: [
+          {
+            &quot;code&quot;: &quot;periodic_connections&quot;,
+            &quot;group&quot;: &quot;cadence&quot;,
+            &quot;points&quot;: 20,
+            &quot;explanation&quot;: &quot;Repeated new flows have regular intervals; legitimate clients also beacon.&quot;,
+            &quot;source&quot;: &quot;psutil_poll&quot;,
+            &quot;evidence&quot;: {
+              &quot;remote_ip&quot;: &quot;203.0.113.25&quot;,
+              &quot;remote_port&quot;: 443,
+              &quot;observations&quot;: 8,
+              &quot;interval_mean_s&quot;: 60,
+              &quot;interval_variance&quot;: 0,
+              &quot;interval_cv&quot;: 0.0,
+              &quot;first&quot;: 1792022500,
+              &quot;last&quot;: 1792022920,
+              &quot;direction_caveat&quot;: &quot;Polling does not prove initiation direction&quot;
+            },
+            &quot;kind&quot;: &quot;inferred&quot;
+          },
+          {
+            &quot;code&quot;: &quot;writable_location&quot;,
+            &quot;group&quot;: &quot;provenance&quot;,
+            &quot;points&quot;: 15,
+            &quot;explanation&quot;: &quot;Network-active executable resides in a commonly writable location; ACLs were not verified.&quot;,
+            &quot;source&quot;: &quot;psutil_process&quot;,
+            &quot;evidence&quot;: {
+              &quot;path&quot;: &quot;C:\\Synthetic\\Temp\\synthetic-agent.exe&quot;
+            },
+            &quot;kind&quot;: &quot;inferred&quot;
+          },
+          {
+            &quot;code&quot;: &quot;signature_concern&quot;,
+            &quot;group&quot;: &quot;provenance&quot;,
+            &quot;points&quot;: 20,
+            &quot;explanation&quot;: &quot;Signature verification reported NotSigned&quot;,
+            &quot;source&quot;: &quot;Get-AuthenticodeSignature&quot;,
+            &quot;evidence&quot;: {
+              &quot;status&quot;: &quot;NotSigned&quot;,
+              &quot;signer&quot;: &quot;&quot;
+            },
+            &quot;kind&quot;: &quot;observed&quot;
+          }
+        ],
+        &quot;recommendation&quot;: &quot;Verify executable signer/hash and destination context; correlate Windows logs before containment.&quot;,
+        &quot;limitations&quot;: &quot;Heuristics are not proof of compromise. Polling misses short connections; direction may be unknown.&quot;
+      }
+    }
+  ],
+  &quot;events&quot;: [
+    {
+      &quot;id&quot;: 1,
+      &quot;time&quot;: 1792022500,
+      &quot;kind&quot;: &quot;synthetic_new_flow&quot;,
+      &quot;process_key&quot;: &quot;4242:1792022400&quot;,
+      &quot;payload&quot;: {
+        &quot;time&quot;: 1792022500,
+        &quot;process&quot;: {
+          &quot;pid&quot;: 4242,
+          &quot;started&quot;: 1792022400,
+          &quot;name&quot;: &quot;synthetic-agent.exe&quot;,
+          &quot;path&quot;: &quot;C:\\Synthetic\\Temp\\synthetic-agent.exe&quot;,
+          &quot;ppid&quot;: null,
+          &quot;parent&quot;: &quot;&quot;,
+          &quot;signature&quot;: &quot;NotSigned&quot;,
+          &quot;signer&quot;: &quot;&quot;,
+          &quot;sha256&quot;: &quot;0000000000000000000000000000000000000000000000000000000000000000&quot;,
+          &quot;gaps&quot;: [
+            &quot;Synthetic executable: no such file was executed&quot;
+          ]
+        },
+        &quot;local_ip&quot;: &quot;192.0.2.10&quot;,
+        &quot;local_port&quot;: 50000,
+        &quot;remote_ip&quot;: &quot;203.0.113.25&quot;,
+        &quot;remote_port&quot;: 443,
+        &quot;protocol&quot;: &quot;TCP&quot;,
+        &quot;state&quot;: &quot;&quot;,
+        &quot;source&quot;: &quot;psutil_poll&quot;,
+        &quot;direction&quot;: &quot;unknown&quot;
+      }
+    },
+    {
+      &quot;id&quot;: 2,
+      &quot;time&quot;: 1792022560,
+      &quot;kind&quot;: &quot;synthetic_new_flow&quot;,
+      &quot;process_key&quot;: &quot;4242:1792022400&quot;,
+      &quot;payload&quot;: {
+        &quot;time&quot;: 1792022560,
+        &quot;process&quot;: {
+          &quot;pid&quot;: 4242,
+          &quot;started&quot;: 1792022400,
+          &quot;name&quot;: &quot;synthetic-agent.exe&quot;,
+          &quot;path&quot;: &quot;C:\\Synthetic\\Temp\\synthetic-agent.exe&quot;,
+          &quot;ppid&quot;: null,
+          &quot;parent&quot;: &quot;&quot;,
+          &quot;signature&quot;: &quot;NotSigned&quot;,
+          &quot;signer&quot;: &quot;&quot;,
+          &quot;sha256&quot;: &quot;0000000000000000000000000000000000000000000000000000000000000000&quot;,
+          &quot;gaps&quot;: [
+            &quot;Synthetic executable: no such file was executed&quot;
+          ]
+        },
+        &quot;local_ip&quot;: &quot;192.0.2.10&quot;,
+        &quot;local_port&quot;: 50001,
+        &quot;remote_ip&quot;: &quot;203.0.113.25&quot;,
+        &quot;remote_port&quot;: 443,
+        &quot;protocol&quot;: &quot;TCP&quot;,
+        &quot;state&quot;: &quot;&quot;,
+        &quot;source&quot;: &quot;psutil_poll&quot;,
+        &quot;direction&quot;: &quot;unknown&quot;
+      }
+    },
+    {
+      &quot;id&quot;: 3,
+      &quot;time&quot;: 1792022620,
+      &quot;kind&quot;: &quot;synthetic_new_flow&quot;,
+      &quot;process_key&quot;: &quot;4242:1792022400&quot;,
+      &quot;payload&quot;: {
+        &quot;time&quot;: 1792022620,
+        &quot;process&quot;: {
+          &quot;pid&quot;: 4242,
+          &quot;started&quot;: 1792022400,
+          &quot;name&quot;: &quot;synthetic-agent.exe&quot;,
+          &quot;path&quot;: &quot;C:\\Synthetic\\Temp\\synthetic-agent.exe&quot;,
+          &quot;ppid&quot;: null,
+          &quot;parent&quot;: &quot;&quot;,
+          &quot;signature&quot;: &quot;NotSigned&quot;,
+          &quot;signer&quot;: &quot;&quot;,
+          &quot;sha256&quot;: &quot;0000000000000000000000000000000000000000000000000000000000000000&quot;,
+          &quot;gaps&quot;: [
+            &quot;Synthetic executable: no such file was executed&quot;
+          ]
+        },
+        &quot;local_ip&quot;: &quot;192.0.2.10&quot;,
+        &quot;local_port&quot;: 50002,
+        &quot;remote_ip&quot;: &quot;203.0.113.25&quot;,
+        &quot;remote_port&quot;: 443,
+        &quot;protocol&quot;: &quot;TCP&quot;,
+        &quot;state&quot;: &quot;&quot;,
+        &quot;source&quot;: &quot;psutil_poll&quot;,
+        &quot;direction&quot;: &quot;unknown&quot;
+      }
+    },
+    {
+      &quot;id&quot;: 4,
+      &quot;time&quot;: 1792022680,
+      &quot;kind&quot;: &quot;synthetic_new_flow&quot;,
+      &quot;process_key&quot;: &quot;4242:1792022400&quot;,
+      &quot;payload&quot;: {
+        &quot;time&quot;: 1792022680,
+        &quot;process&quot;: {
+          &quot;pid&quot;: 4242,
+          &quot;started&quot;: 1792022400,
+          &quot;name&quot;: &quot;synthetic-agent.exe&quot;,
+          &quot;path&quot;: &quot;C:\\Synthetic\\Temp\\synthetic-agent.exe&quot;,
+          &quot;ppid&quot;: null,
+          &quot;parent&quot;: &quot;&quot;,
+          &quot;signature&quot;: &quot;NotSigned&quot;,
+          &quot;signer&quot;: &quot;&quot;,
+          &quot;sha256&quot;: &quot;0000000000000000000000000000000000000000000000000000000000000000&quot;,
+          &quot;gaps&quot;: [
+            &quot;Synthetic executable: no such file was executed&quot;
+          ]
+        },
+        &quot;local_ip&quot;: &quot;192.0.2.10&quot;,
+        &quot;local_port&quot;: 50003,
+        &quot;remote_ip&quot;: &quot;203.0.113.25&quot;,
+        &quot;remote_port&quot;: 443,
+        &quot;protocol&quot;: &quot;TCP&quot;,
+        &quot;state&quot;: &quot;&quot;,
+        &quot;source&quot;: &quot;psutil_poll&quot;,
+        &quot;direction&quot;: &quot;unknown&quot;
+      }
+    },
+    {
+      &quot;id&quot;: 5,
+      &quot;time&quot;: 1792022740,
+      &quot;kind&quot;: &quot;synthetic_new_flow&quot;,
+      &quot;process_key&quot;: &quot;4242:1792022400&quot;,
+      &quot;payload&quot;: {
+        &quot;time&quot;: 1792022740,
+        &quot;process&quot;: {
+          &quot;pid&quot;: 4242,
+          &quot;started&quot;: 1792022400,
+          &quot;name&quot;: &quot;synthetic-agent.exe&quot;,
+          &quot;path&quot;: &quot;C:\\Synthetic\\Temp\\synthetic-agent.exe&quot;,
+          &quot;ppid&quot;: null,
+          &quot;parent&quot;: &quot;&quot;,
+          &quot;signature&quot;: &quot;NotSigned&quot;,
+          &quot;signer&quot;: &quot;&quot;,
+          &quot;sha256&quot;: &quot;0000000000000000000000000000000000000000000000000000000000000000&quot;,
+          &quot;gaps&quot;: [
+            &quot;Synthetic executable: no such file was executed&quot;
+          ]
+        },
+        &quot;local_ip&quot;: &quot;192.0.2.10&quot;,
+        &quot;local_port&quot;: 50004,
+        &quot;remote_ip&quot;: &quot;203.0.113.25&quot;,
+        &quot;remote_port&quot;: 443,
+        &quot;protocol&quot;: &quot;TCP&quot;,
+        &quot;state&quot;: &quot;&quot;,
+        &quot;source&quot;: &quot;psutil_poll&quot;,
+        &quot;direction&quot;: &quot;unknown&quot;
+      }
+    },
+    {
+      &quot;id&quot;: 6,
+      &quot;time&quot;: 1792022800,
+      &quot;kind&quot;: &quot;synthetic_new_flow&quot;,
+      &quot;process_key&quot;: &quot;4242:1792022400&quot;,
+      &quot;payload&quot;: {
+        &quot;time&quot;: 1792022800,
+        &quot;process&quot;: {
+          &quot;pid&quot;: 4242,
+          &quot;started&quot;: 1792022400,
+          &quot;name&quot;: &quot;synthetic-agent.exe&quot;,
+          &quot;path&quot;: &quot;C:\\Synthetic\\Temp\\synthetic-agent.exe&quot;,
+          &quot;ppid&quot;: null,
+          &quot;parent&quot;: &quot;&quot;,
+          &quot;signature&quot;: &quot;NotSigned&quot;,
+          &quot;signer&quot;: &quot;&quot;,
+          &quot;sha256&quot;: &quot;0000000000000000000000000000000000000000000000000000000000000000&quot;,
+          &quot;gaps&quot;: [
+            &quot;Synthetic executable: no such file was executed&quot;
+          ]
+        },
+        &quot;local_ip&quot;: &quot;192.0.2.10&quot;,
+        &quot;local_port&quot;: 50005,
+        &quot;remote_ip&quot;: &quot;203.0.113.25&quot;,
+        &quot;remote_port&quot;: 443,
+        &quot;protocol&quot;: &quot;TCP&quot;,
+        &quot;state&quot;: &quot;&quot;,
+        &quot;source&quot;: &quot;psutil_poll&quot;,
+        &quot;direction&quot;: &quot;unknown&quot;
+      }
+    },
+    {
+      &quot;id&quot;: 7,
+      &quot;time&quot;: 1792022860,
+      &quot;kind&quot;: &quot;synthetic_new_flow&quot;,
+      &quot;process_key&quot;: &quot;4242:1792022400&quot;,
+      &quot;payload&quot;: {
+        &quot;time&quot;: 1792022860,
+        &quot;process&quot;: {
+          &quot;pid&quot;: 4242,
+          &quot;started&quot;: 1792022400,
+          &quot;name&quot;: &quot;synthetic-agent.exe&quot;,
+          &quot;path&quot;: &quot;C:\\Synthetic\\Temp\\synthetic-agent.exe&quot;,
+          &quot;ppid&quot;: null,
+          &quot;parent&quot;: &quot;&quot;,
+          &quot;signature&quot;: &quot;NotSigned&quot;,
+          &quot;signer&quot;: &quot;&quot;,
+          &quot;sha256&quot;: &quot;0000000000000000000000000000000000000000000000000000000000000000&quot;,
+          &quot;gaps&quot;: [
+            &quot;Synthetic executable: no such file was executed&quot;
+          ]
+        },
+        &quot;local_ip&quot;: &quot;192.0.2.10&quot;,
+        &quot;local_port&quot;: 50006,
+        &quot;remote_ip&quot;: &quot;203.0.113.25&quot;,
+        &quot;remote_port&quot;: 443,
+        &quot;protocol&quot;: &quot;TCP&quot;,
+        &quot;state&quot;: &quot;&quot;,
+        &quot;source&quot;: &quot;psutil_poll&quot;,
+        &quot;direction&quot;: &quot;unknown&quot;
+      }
+    },
+    {
+      &quot;id&quot;: 8,
+      &quot;time&quot;: 1792022920,
+      &quot;kind&quot;: &quot;synthetic_new_flow&quot;,
+      &quot;process_key&quot;: &quot;4242:1792022400&quot;,
+      &quot;payload&quot;: {
+        &quot;time&quot;: 1792022920,
+        &quot;process&quot;: {
+          &quot;pid&quot;: 4242,
+          &quot;started&quot;: 1792022400,
+          &quot;name&quot;: &quot;synthetic-agent.exe&quot;,
+          &quot;path&quot;: &quot;C:\\Synthetic\\Temp\\synthetic-agent.exe&quot;,
+          &quot;ppid&quot;: null,
+          &quot;parent&quot;: &quot;&quot;,
+          &quot;signature&quot;: &quot;NotSigned&quot;,
+          &quot;signer&quot;: &quot;&quot;,
+          &quot;sha256&quot;: &quot;0000000000000000000000000000000000000000000000000000000000000000&quot;,
+          &quot;gaps&quot;: [
+            &quot;Synthetic executable: no such file was executed&quot;
+          ]
+        },
+        &quot;local_ip&quot;: &quot;192.0.2.10&quot;,
+        &quot;local_port&quot;: 50007,
+        &quot;remote_ip&quot;: &quot;203.0.113.25&quot;,
+        &quot;remote_port&quot;: 443,
+        &quot;protocol&quot;: &quot;TCP&quot;,
+        &quot;state&quot;: &quot;&quot;,
+        &quot;source&quot;: &quot;psutil_poll&quot;,
+        &quot;direction&quot;: &quot;unknown&quot;
+      }
+    }
+  ],
+  &quot;reputation&quot;: [],
+  &quot;audit&quot;: []
+}</pre></html>
