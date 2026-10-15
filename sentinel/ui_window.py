@@ -94,6 +94,7 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         self.inspector.analysisRequested.connect(self.investigate_context)
         self.inspector.ipRequested.connect(lambda:self.lookup_ip(self.result_record.get('remote_ip','')))
         self.exit_requested=False;self.tray_available=QSystemTrayIcon.isSystemTrayAvailable()
+        self.notification_last_sent=0.0;self.notification_last_rank=0;self.last_notification_id=None
         self.build_overview()
         for key in ('connections','dns','alerts'):self.build_table_page(key)
         self.build_analysis()
@@ -115,14 +116,21 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         self.tray_icon.setToolTip('Sentinel - waiting for telemetry')
         menu=QMenu(self)
         open_action=menu.addAction('Open Sentinel');open_action.triggered.connect(self.restore_from_tray)
+        self.tray_status_action=menu.addAction('Monitoring Status: Starting');self.tray_status_action.setEnabled(False)
+        self.tray_alert_menu=menu.addMenu('Recent Security Alerts')
+        self.tray_alert_signature=None
+        self.refresh_tray_alert_menu()
         menu.addAction('Refresh now',self.refresh_active)
-        menu.addAction('Review security alerts',lambda:self.navigate('alerts'))
+        self.tray_pause_action=menu.addAction('Pause Monitoring',lambda checked=False:self.set_monitoring_paused(True))
+        self.tray_resume_action=menu.addAction('Resume Monitoring',lambda checked=False:self.set_monitoring_paused(False))
+        self.tray_resume_action.setEnabled(False)
+        menu.addAction('Notification Settings',self.open_notification_settings)
         menu.addSeparator()
         exit_action=menu.addAction('Exit Sentinel');exit_action.triggered.connect(self.exit_application)
         self.tray_icon.setContextMenu(menu)
         self.tray_icon.activated.connect(lambda reason:self.restore_from_tray()
             if reason in (QSystemTrayIcon.ActivationReason.Trigger,QSystemTrayIcon.ActivationReason.DoubleClick) else None)
-        self.tray_icon.messageClicked.connect(lambda:self.navigate('alerts'))
+        self.tray_icon.messageClicked.connect(self.open_latest_notification)
         if self.tray_available:self.tray_icon.show()
         else:self.tray_icon.hide()
 
@@ -132,6 +140,57 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
     def exit_application(self):
         self.exit_requested=True
         self.close()
+
+    def refresh_tray_alert_menu(self):
+        if not hasattr(self,'tray_alert_menu'):return
+        alerts=[a for a in self.history.get('alerts',[]) if a.get('status')=='open'][:5]
+        signature=tuple(a.get('id') for a in alerts)
+        if signature==self.tray_alert_signature:return
+        self.tray_alert_signature=signature;self.tray_alert_menu.clear()
+        if not alerts:
+            empty=self.tray_alert_menu.addAction('No open security alerts');empty.setEnabled(False)
+            return
+        for alert in alerts:
+            payload=alert.get('payload') or {};process=payload.get('process') or {}
+            indicators=payload.get('indicators') or [];reason=indicators[0].get('code','Finding') if indicators else 'Finding'
+            title=f"{alert.get('level','Alert')} � {process.get('name','Unknown process')} � {reason}"
+            self.tray_alert_menu.addAction(title,lambda checked=False,uid=alert['id']:self.open_alert_from_tray(uid))
+
+    def open_alert_from_tray(self,alert_id):
+        self.navigate('alerts')
+        table=self.tables['alerts'];table.search.clear();self.severity.setCurrentIndex(0);self.alert_status.setCurrentIndex(0)
+        def select_alert():
+            for i in range(table.rowCount()):
+                row=table.item(i,0).data(Qt.UserRole)
+                if row.get('id')==alert_id:
+                    table.selectRow(i);self.record_selected('alerts',row);return
+            row=next((a for a in self.history.get('alerts',[]) if a.get('id')==alert_id),None)
+            if row:self.record_selected('alerts',row)
+            else:self.refresh_history()
+        QTimer.singleShot(0,select_alert)
+
+    def open_latest_notification(self):
+        if self.last_notification_id:self.open_alert_from_tray(self.last_notification_id)
+
+    def open_notification_settings(self):
+        self.navigate('settings');self.settings_tabs.setCurrentIndex(0)
+        control=self.setting_controls.get('native_notifications')
+        if control:control.setFocus()
+
+    def set_monitoring_paused(self,paused):
+        self.engine.set_paused(paused)
+        self.tray_pause_action.setEnabled(not paused);self.tray_resume_action.setEnabled(paused)
+        if paused:
+            self.stats[3].update_value('Paused','Collection paused by user')
+            self.live_status.setText('Monitoring paused');self.nav.health_label.setText('Monitoring paused')
+            self.health.setText('Monitoring paused by user. Existing collected evidence remains available.')
+        else:
+            self.stats[3].update_value('Resuming','Waiting for the next collector snapshot')
+            self.live_status.setText('Monitoring resuming');self.nav.health_label.setText('Monitoring resuming')
+            self.health.setText('Monitoring resumed. Waiting for a fresh snapshot.')
+        if self.tray_available:self.tray_icon.setToolTip('Sentinel - monitoring '+('paused' if paused else 'resuming'))
+        self.tray_status_action.setText('Monitoring Status: '+('Paused' if paused else 'Resuming'))
+        self.notice('Monitoring paused by user.' if paused else 'Monitoring resumed.','info')
 
     def changeEvent(self,event):
         super().changeEvent(event)
@@ -455,8 +514,20 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         if 'error' in state:
             self.collection_error=state['error'];self.stats[3].update_value('Issue','Open monitoring details for the error')
             self.live_status.setText('Monitoring issue');self.nav.health_label.setText('Monitoring issue');self.health.setText(state['error'])
+            self.tray_status_action.setText('Monitoring Status: Degraded')
             if self.tray_available:self.tray_icon.setToolTip('Sentinel - monitoring issue; open the window for details')
             self.notice(state['error'],'error');return
+        if state.get('paused'):
+            # Keep the last collected evidence on screen; a pause is a monitoring state,
+            # not an empty snapshot.
+            self.stats[3].update_value('Paused','Collection paused by user')
+            self.live_status.setText('Monitoring paused');self.nav.health_label.setText('Monitoring paused')
+            self.health.setText('Monitoring paused by user. Existing collected evidence remains available.')
+            self.health.setToolTip('\n'.join(state.get('gaps',[])))
+            self.tray_status_action.setText('Monitoring Status: Paused')
+            self.tray_pause_action.setEnabled(False);self.tray_resume_action.setEnabled(True)
+            if self.tray_available:self.tray_icon.setToolTip('Sentinel - monitoring paused')
+            return
         self.collection_error=None;self.state=state;self.last_snapshot=state['time']
         ranked=sorted(state['processes'],key=lambda r:r['score'],reverse=True);self.risk_by_process={r['process_key']:r for r in ranked}
         self.stats[0].update_value(sum(bool(c.get('remote_ip')) for c in state['connections']),f"{len(state['connections'])} total sockets, including listeners")
@@ -471,19 +542,30 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
             findings.append(([name,r['level'],r['confidence'],f"{r['process']['name']} (PID {r['process']['pid']})",why],r))
         self.fill(self.tables['behavior'],findings)
         self.render_connections();self.update_freshness()
-        if self.config.native_notifications and self.tray_available:
-            for item in state.get('notifications',[]):
-                action='Escalated' if item.get('escalated') else 'New'
+        items=[i for i in state.get('notifications',[]) if i.get('level') in {'High','Critical'}]
+        if self.config.native_notifications and self.tray_available and items:
+            rank={'High':3,'Critical':4};item=max(items,key=lambda i:rank.get(i.get('level'),0));priority=rank[item['level']]
+            now=time.time()
+            # A higher-severity finding bypasses the rate limit; repeated lower-severity notices are grouped.
+            if now-self.notification_last_sent>=60 or priority>self.notification_last_rank:
+                self.notification_last_sent=now;self.notification_last_rank=priority;self.last_notification_id=item.get('id')
                 reason=item.get('reason') or []
                 detail=reason[0].get('explanation','Review the retained alert evidence.') if reason else 'Review the retained alert evidence.'
-                self.tray_icon.showMessage(f"{action} {item['level']} security alert",
+                title=(f"{len(items)} new High/Critical security alerts" if len(items)>1
+                       else f"{'Escalated' if item.get('escalated') else 'New'} {item['level']} security alert")
+                self.tray_icon.showMessage(title,
                     f"{item.get('process','Process')} (PID {item.get('pid')}) - {detail}",
-                    QSystemTrayIcon.MessageIcon.Warning,8000)
+                    QSystemTrayIcon.MessageIcon.Critical if item['level']=='Critical' else QSystemTrayIcon.MessageIcon.Warning,8000)
 
 
     def update_freshness(self):
         if self.closing:return
         restarted=self.engine.ensure_workers()
+        self.refresh_tray_alert_menu()
+        paused=self.engine.pause_event.is_set()
+        if paused:
+            if self.tray_available:self.tray_icon.setToolTip('Sentinel - monitoring paused')
+            return
         if restarted:
             names=', '.join(restarted)
             self.health.setText('Restarted stopped worker: '+names+'. Waiting for telemetry.')
@@ -496,6 +578,7 @@ class Window(SnapshotActions,ActionsMixin,QMainWindow):
         age=max(0,int(time.time()-self.last_snapshot));stale=age>max(15,self.config.poll_seconds*3)
         title='Delayed' if stale else 'Active'
         self.stats[3].update_value(title,f'Latest snapshot {age}s ago')
+        self.tray_status_action.setText(f'Monitoring Status: {title} � {age}s since snapshot')
         if self.tray_available:self.tray_icon.setToolTip(f"Sentinel - {'monitoring delayed' if stale else 'monitoring active'}; latest snapshot {age}s ago")
         self.live_status.setText(('Monitoring delayed' if stale else 'Monitoring active')+f' � {age}s ago');self.nav.health_label.setText('Monitoring delayed' if stale else 'Monitoring active')
 

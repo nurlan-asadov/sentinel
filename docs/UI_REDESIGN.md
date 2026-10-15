@@ -1,8 +1,10 @@
-# Sentinel — seven-section UI and snapshot export
+# Sentinel - seven-section UI and snapshot export
 
 The current interface has exactly seven main destinations: **Overview, Network Connections, DNS Activity, Security Alerts, Threat Analysis, Reports, Settings**. The application remains Python/PySide6 Qt Widgets. No new dependency or replacement collection method was introduced.
 
 The earlier process, reputation and event-history tools are preserved as secondary views: Threat Analysis contains Findings, Processes and Reputation; Reports contains the existing export/AI controls and Event history. This keeps advanced tools available without expanding the sidebar. There are no appearance or export-preference switches with unimplemented behavior.
+
+The tray menu exposes current monitoring status, recent open alerts, refresh, pause/resume, notification settings and exit. Pausing suppresses collector, Sysmon and metadata polling while preserving the latest snapshot in the UI; resume wakes collection immediately. Native notifications open the matching alert when clicked, and are grouped/rate-limited to reduce repeated prompts. A UI-thread watchdog retries stopped workers with bounded exponential backoff.
 
 Design references were reviewed at [Portmaster](https://safing.io/) and [GlassWire](https://www.glasswire.com/features/). The design borrows the priorities of visible application/network relationships and approachable monitoring; it does not copy either product's interface or claim its collection/blocking features. There are no decorative graphs or generated production metrics.
 
@@ -62,3 +64,4 @@ Process risk summarizes the process's evidence across its observed activity. Con
 ## Verification boundary
 
 Tests cover the seven sections, preserved secondary tools, current data/details, protocol/state/search filters, exact all/filtered exports, partial table rendering, a live update during the Save dialog, DNS beyond the view limit, time/domain filters, null query types, copy/selection, triage/status, full analysis, settings, errors, asynchronous responsiveness and actual collector refresh wake-up. Native socket enumeration and real JSON/CSV output are checked separately without shipping host telemetry. Final suite/build/smoke results are in VALIDATION.md. External keyed services and a configured live Sysmon source remain dependent on the user's environment; no complete DNS capture or perfect malware detection is claimed.
+

@@ -23,6 +23,7 @@ class Engine:
         self.config, self.directory, self.publish = config, directory, publish
         self.stop_event = threading.Event()
         self.refresh_event = threading.Event()
+        self.pause_event = threading.Event()
         self.enrichments = queue.Queue(maxsize=256)
         self.metadata_requests = queue.Queue(maxsize=256)
         self.sysmon_queue = queue.Queue(maxsize=2048)
@@ -82,10 +83,23 @@ class Engine:
         """Wake the existing collector thread; never enumerate sockets on the UI thread."""
         self.refresh_event.set()
 
+    def set_paused(self, paused):
+        if paused:
+            self.pause_event.set()
+            # Interrupt a long polling wait so the worker can enter the paused state now.
+            self.refresh_event.set()
+        else:
+            self.pause_event.clear()
+            self.refresh_event.set()
+        log.info("monitoring_paused" if paused else "monitoring_resumed")
+
     def metadata_loop(self):
         """Hash and verify a bounded number of newly observed executables off the UI/collector thread."""
         from .windows import inspect_file
         while not self.stop_event.is_set():
+            if self.pause_event.is_set():
+                self.stop_event.wait(0.25)
+                continue
             try:
                 process_key, file_key, path = self.metadata_requests.get(timeout=0.5)
             except queue.Empty:
@@ -105,6 +119,9 @@ class Engine:
     def sysmon_loop(self):
         reader = SysmonReader()
         while not self.stop_event.is_set():
+            if self.pause_event.is_set():
+                self.stop_event.wait(0.25)
+                continue
             try:
                 events = reader.poll()
                 for event in events:
@@ -115,7 +132,11 @@ class Engine:
                     self.sysmon_queue.put_nowait({"health": "Sysmon gap: " + type(exc).__name__ + "; unavailable, denied, backlog overflow, or log reset. Restart after resolving source."})
                 except queue.Full:
                     pass
-            self.stop_event.wait(5)
+            # Keep pause/resume responsive even though Sysmon is polled less often.
+            for _ in range(50):
+                if self.stop_event.is_set() or self.pause_event.is_set():
+                    break
+                self.stop_event.wait(0.1)
 
     def run(self):
         db = None
@@ -146,7 +167,16 @@ class Engine:
                     continue
             last_prune = 0
             sysmon_health = "Sysmon disabled; DNS query telemetry unavailable."
+            pause_published = False
             while not self.stop_event.is_set():
+                if self.pause_event.is_set():
+                    if not pause_published:
+                        self.publish({"paused": True, "time": time.time(),
+                                      "monitoring_status": "paused", "gaps": ["Collection paused by user."]})
+                        pause_published = True
+                    self.stop_event.wait(0.25)
+                    continue
+                pause_published = False
                 tick = time.monotonic()
                 try:
                     processes, connections, gaps = collector.snapshot()

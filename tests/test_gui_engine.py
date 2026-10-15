@@ -48,6 +48,34 @@ def test_manual_refresh_wakes_collector_without_waiting_for_poll(tmp_path):
     assert not engine.thread.is_alive()
 
 
+def test_pause_preserves_last_snapshot_and_resume_collects_again(tmp_path, monkeypatch):
+    import sentinel.engine as engine_module
+    calls=[]
+    class StubCollector:
+        def snapshot(self):
+            calls.append(time.monotonic())
+            return [], [], []
+    monkeypatch.setattr(engine_module,'Collector',StubCollector)
+    snapshots=[];engine=Engine(Config(poll_seconds=300),tmp_path,snapshots.append);engine.start()
+    try:
+        deadline=time.monotonic()+3
+        while not snapshots and time.monotonic()<deadline:time.sleep(.01)
+        assert snapshots and 'connections' in snapshots[-1]
+        engine.set_paused(True)
+        deadline=time.monotonic()+1
+        while not any(s.get('paused') for s in snapshots) and time.monotonic()<deadline:time.sleep(.01)
+        assert any(s.get('paused') for s in snapshots)
+        paused_calls=len(calls);time.sleep(.65)
+        assert len(calls)==paused_calls
+        engine.set_paused(False)
+        deadline=time.monotonic()+2
+        while len(calls)==paused_calls and time.monotonic()<deadline:time.sleep(.01)
+        assert len(calls)>paused_calls
+    finally:
+        engine.stop();engine.thread.join(timeout=5);engine.metadata_thread.join(timeout=5)
+    assert not engine.thread.is_alive()
+
+
 def test_stopped_worker_is_restarted_with_bounded_backoff(tmp_path):
     engine=Engine(Config(),tmp_path,lambda _state:None)
     engine.run=lambda:None
@@ -133,6 +161,10 @@ def test_gui_all_pages_and_background_export(tmp_path):
         'Open Sentinel', 'Refresh now', 'Review security alerts', 'Exit Sentinel'}
     window.show()
     window.receive({'time': time.time(), 'processes': [], 'connections': [], 'gaps': ['Synthetic UI check only'], 'dns': []})
+    prior_state=window.state
+    window.receive({'paused': True, 'time': time.time(), 'monitoring_status': 'paused', 'gaps': ['Collection paused by user.']})
+    assert window.state is prior_state
+    assert window.stats[3].value.text() == 'Paused'
     for index in range(7):
         window.nav.setCurrentRow(index)
         app.processEvents()
